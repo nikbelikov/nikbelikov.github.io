@@ -13,20 +13,22 @@ main {
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 100vh;
+  min-height: 100vh;
   flex-direction: column;
+  padding: 24px;
 }
 
 @supports (height: 100dvh) {
   main {
-    height: 100dvh;
+    min-height: 100dvh;
   }
 }
 
 h1 {
-  font-size: 50px;
+  font-size: clamp(36px, 12vw, 50px);
+  white-space: nowrap;
   cursor: default;
-  margin-bottom: 30px;
+  margin-bottom: 20px;
 }
 
 h1:hover .highlight {
@@ -39,6 +41,7 @@ h1:hover .highlight::after {
 
 .highlight {
   position: relative;
+  isolation: isolate;
   color: white;
   transition: color .3s;
 }
@@ -67,12 +70,16 @@ ul>li {
 }
 
 ul>li>a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-decoration: none;
   color: black;
   padding: 10px;
 }
 
-ul>li>a:hover svg {
+ul>li>a:hover svg,
+ul>li>a:focus-visible svg {
   transform: scale(1.2);
   opacity: 1;
 }
@@ -83,54 +90,4 @@ ul>li>a>svg {
   fill: black;
   transition: transform .3s, opacity .3s;
   opacity: 0.1;
-}
-
-.about {
-  display: grid;
-  place-items: center;
-  width: min(90vw, 800px);
-  margin-inline: auto;
-  padding-block: 16vh 12vh;
-  font-size: clamp(16px, 1.6vw + 12px, 20px);
-  line-height: 1.75;
-  color: #222;
-}
-
-@supports (animation-timeline: view()) {
-  .about {
-    opacity: 0;
-    transform: translateY(16px);
-    animation: about-reveal linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 60%;
-  }
-}
-
-@keyframes about-reveal {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.about p {
-  text-wrap: pretty;
-}
-
-.about p+p {
-  margin-top: 1.4em;
-}
-
-@media (max-width: 600px) {
-  .about {
-    padding-block: 10vh 8vh;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .about {
-    opacity: 1;
-    transform: none;
-    animation: none;
-  }
 }
