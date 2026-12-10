@@ -3,9 +3,14 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="description" content="Nikolai Belikov — Software engineer.">
+    <meta name="description" content="Personal page of Nikolai Belikov, a software engineer based in Amsterdam. Get in touch via Telegram or email.">
     <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://nikbelikov.github.io/">
+    <link rel="canonical" href="https://nikbelikov.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="nikbelikov">
+    <meta property="og:url" content="https://nikbelikov.com/">
+    <meta property="og:title" content="nikbelikov — Nikolai Belikov, Software Engineer">
+    <meta property="og:description" content="Personal page of Nikolai Belikov, a software engineer based in Amsterdam. Get in touch via Telegram or email.">
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="apple-touch-icon" href="/favicon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,15 +27,29 @@
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "Person",
-      "name": "Nikolai Belikov",
-      "alternateName": "nikbelikov",
-      "url": "https://nikbelikov.github.io",
-      "jobTitle": "Software Engineer",
-      "sameAs": [
-        "https://t.me/nikbelikov"
-      ],
-      "email": "mailto:nikbelikov@me.com"
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "name": "nikbelikov",
+          "alternateName": "Nikolai Belikov",
+          "url": "https://nikbelikov.com/"
+        },
+        {
+          "@type": "Person",
+          "name": "Nikolai Belikov",
+          "alternateName": "nikbelikov",
+          "url": "https://nikbelikov.com/",
+          "jobTitle": "Software Engineer",
+          "homeLocation": {
+            "@type": "Place",
+            "name": "Amsterdam"
+          },
+          "sameAs": [
+            "https://t.me/nikbelikov"
+          ],
+          "email": "mailto:nikbelikov@me.com"
+        }
+      ]
     }
     </script>
 </head>
@@ -40,6 +59,7 @@
     <main
         aria-label="Hi! My name is Nikolai, and this is my personal page. You can send me a message on Telegram or write me an email using the links below.">
         <h1 aria-hidden="true">nik<span class="highlight">belikov</span></h1>
+        <p class="subtitle">Software Engineer, Amsterdam</p>
         <ul aria-label="Contact me using these links">
             <li><a href="https://t.me/nikbelikov" target="_blank" rel="noopener noreferrer"
                     aria-label="Chat with Nikolai on Telegram">
