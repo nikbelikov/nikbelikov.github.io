@@ -32,6 +32,8 @@ html {
   background-color: var(--bg);
   color: var(--fg);
   transition: background-color 0.3s ease, color 0.3s ease;
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 html.darkroom body {
@@ -40,11 +42,16 @@ html.darkroom body {
 
 body {
   position: relative;
+  min-height: 100%;
+  height: auto;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .sr-only {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   padding: 0;
@@ -110,9 +117,12 @@ main {
   display: flex;
   justify-content: center;
   align-items: center;
+  width: 100%;
   min-height: 100vh;
   flex-direction: column;
   padding: 24px;
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 @supports (height: 100dvh) {
@@ -173,9 +183,9 @@ html.darkroom .wm-real {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -120px;
-  right: -120px;
-  padding: 0 120px;
+  left: -48px;
+  right: -48px;
+  padding: 0 48px;
   pointer-events: none;
   opacity: 0;
   z-index: 4;
@@ -384,7 +394,7 @@ html.darkroom .qr-stage {
   justify-content: center;
   align-items: center;
   /* Wide invisible proximity field left, right, above, and below */
-  padding: 18px 96px 26px;
+  padding: 18px clamp(24px, 12vw, 96px) 26px;
   margin-top: 4px;
   transition: opacity 0.45s ease;
 }
