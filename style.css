@@ -28,7 +28,6 @@ html.darkroom {
 
 html {
   font-family: "Averia Serif Libre", serif;
-  font-weight: 300;
   font-style: normal;
   background-color: var(--bg);
   color: var(--fg);
@@ -141,7 +140,7 @@ html.is-loading .contact-zone {
   position: relative;
   display: inline-block;
   font-size: clamp(36px, 12vw, 50px);
-  line-height: 1.15;
+  line-height: normal;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -155,7 +154,7 @@ html.is-loading .contact-zone {
 
 .wm-layer {
   font-size: inherit;
-  font-weight: 300;
+  font-weight: 700;
   line-height: inherit;
   margin: 0;
 }
@@ -234,22 +233,26 @@ html.darkroom .wm-real {
   }
 }
 
-/* Inline Silky Dot-Matrix WeChat QR Pocket */
+/* Inline Silky VHS Scanline WeChat QR Pocket */
 .qr-pocket {
   display: grid;
   grid-template-rows: 0fr;
   margin: 0;
-  transition: grid-template-rows 0.48s cubic-bezier(0.16, 1, 0.3, 1), margin 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+  transition: grid-template-rows 0.46s cubic-bezier(0.16, 1, 0.3, 1), margin 0.46s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.46s;
 }
 
 .qr-pocket.is-open {
   grid-template-rows: 1fr;
-  margin: 18px 0 12px;
+  margin: 18px 0 8px;
+  visibility: visible;
+  transition: grid-template-rows 0.46s cubic-bezier(0.16, 1, 0.3, 1), margin 0.46s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
 }
 
 .qr-pocket-inner {
+  min-height: 0;
   overflow: hidden;
-  padding: 0 18px;
+  padding: 0 54px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -275,6 +278,7 @@ html.darkroom .qr-stage {
   display: flex;
   align-items: center;
   justify-content: center;
+  will-change: transform, clip-path, opacity;
 }
 
 .qr-vhs {
@@ -282,7 +286,6 @@ html.darkroom .qr-stage {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  will-change: transform, clip-path, opacity;
 }
 
 .qr-vhs-slice {
@@ -294,40 +297,15 @@ html.darkroom .qr-stage {
   mix-blend-mode: var(--ab-blend);
 }
 
-.qr-finder {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(0.72);
-  transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.qr-pocket.is-open .qr-finder {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.qr-ring {
-  opacity: 0;
-  transform-box: view-box;
-  transform-origin: 14.5px 14.5px;
-  transform: scale(0.86);
-  transition: opacity 0.28s ease var(--d), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1) var(--d);
-}
-
-.qr-pocket.is-open .qr-ring {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.qr-pocket:not(.is-open) .qr-ring,
-.qr-pocket:not(.is-open) .qr-finder {
-  transition: opacity 0.16s ease, transform 0.2s ease;
-}
-
+/* WeChat ID with #3 Pure Stroke Check Morph (matches Email) */
 .qr-id {
-  margin-top: 6px;
-  padding: 6px 12px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  height: 28px;
+  padding: 0 12px;
   border: 0;
   background: transparent;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -337,16 +315,17 @@ html.darkroom .qr-stage {
   opacity: 0;
   transform: translateY(-4px);
   cursor: pointer;
-  transition: opacity 0.3s ease 0.22s, transform 0.3s ease 0.22s;
+  transition: opacity 0.3s ease 0.2s, transform 0.3s ease 0.2s;
 }
 
 .qr-pocket.is-open .qr-id {
-  opacity: 0.45;
+  opacity: 0.72;
   transform: translateY(0);
 }
 
 .qr-pocket.is-open .qr-id:hover,
-.qr-pocket.is-open .qr-id:focus-visible {
+.qr-pocket.is-open .qr-id:focus-visible,
+.qr-id.is-copied {
   opacity: 1;
 }
 
@@ -357,6 +336,45 @@ html.darkroom .qr-stage {
 
 .qr-pocket:not(.is-open) .qr-id {
   transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.qr-id-label {
+  display: inline-block;
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.qr-id-check {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.55) rotate(-10deg);
+  filter: blur(2px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.id-check-path {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  transition: stroke-dashoffset 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.06s;
+}
+
+.qr-id.is-copied .qr-id-label {
+  opacity: 0;
+  transform: scale(0.75);
+  filter: blur(2px);
+}
+
+.qr-id.is-copied .qr-id-check {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  filter: blur(0);
+}
+
+.qr-id.is-copied .id-check-path {
+  stroke-dashoffset: 0;
 }
 
 /* Generous Magnetic Proximity Hover Zone + Symmetric 1-2-1 Wing Dock */
@@ -437,6 +455,7 @@ html.darkroom .qr-stage {
   cursor: pointer;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.26s ease, transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ic-btn:focus-visible {
@@ -510,46 +529,44 @@ html.darkroom .qr-stage {
   height: 23px;
 }
 
-/* Active WeChat Sharp Inverted Plaque (#2 Плашка — mirrors nik[belikov]) */
-.wechat-btn::before {
-  content: "";
-  position: absolute;
-  width: 36px;
-  height: 36px;
-  background: var(--fg);
-  z-index: -1;
+/*
+ * WeChat QR Focus State:
+ * Hide Telegram, Email & LinkedIn smoothly and glide WeChat to dead center
+ * (core is 44+2+44=90px -> center +45px; left wing center is -22px -> delta +67px)
+ * at full hovered contrast (opacity: 1).
+ */
+.contact-zone.qr-active .core-icons {
+  pointer-events: none;
+}
+
+.contact-zone.qr-active .core-icons .ic-btn,
+.contact-zone.qr-active .wing-right .ic-btn {
   opacity: 0;
-  transform: translate(1px, 0) scale(0.76);
-  transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+  transform: scale(0.72);
+  pointer-events: none;
 }
 
-.wechat-btn.is-active {
-  color: var(--inv-fg);
-}
-
-.wechat-btn.is-active::before {
+.contact-zone.qr-active .wing-left {
+  z-index: 5;
   opacity: 1;
-  transform: translate(1px, 0) scale(1);
+  pointer-events: auto;
+  transform: translate(67px, -50%) scale(1);
+  transition: transform 0.44s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.26s ease;
 }
 
-.wechat-btn.is-active .ic-wechat {
+.contact-zone.qr-active .ic-wechat {
   opacity: 1;
-  transform: translate(1px, 0.5px) scale(0.82);
+  transform: translate(0px, 0.5px) scale(1.12);
 }
 
-.wechat-btn.is-active:hover .ic-wechat,
-.wechat-btn.is-active:focus-visible .ic-wechat {
-  transform: translate(1px, 0.5px) scale(0.9);
+@media (hover: hover) {
+  .contact-zone.qr-active .wechat-btn:hover .ic-wechat {
+    transform: translate(0px, 0.5px) scale(1.22);
+  }
 }
 
-/* Keep non-active icons whisper-quiet while QR is open until hovered */
-.contact-zone.qr-active .ic-btn:not(.wechat-btn) .ic-svg {
-  opacity: var(--icon-rest);
-}
-
-.contact-zone.qr-active .ic-btn:not(.wechat-btn):hover .ic-svg,
-.contact-zone.qr-active .ic-btn:not(.wechat-btn):focus-visible .ic-svg {
-  opacity: 1;
+.contact-zone.qr-active .wechat-btn:focus-visible .ic-wechat {
+  transform: translate(0px, 0.5px) scale(1.22);
 }
 
 /* Email -> Animated Stroke Checkmark Morph */
@@ -612,12 +629,20 @@ html.darkroom .qr-stage {
     transform: translate(0, -50%) scale(1);
   }
 
+  .contact-zone.qr-active .wing-left {
+    transform: translate(67px, -50%) scale(1);
+  }
+
   .ic-svg {
     opacity: 0.28;
   }
 
+  .contact-zone.qr-active .ic-wechat {
+    opacity: 1;
+  }
+
   .qr-pocket.is-open .qr-id {
-    opacity: 0.65;
+    opacity: 0.78;
   }
 }
 
@@ -633,7 +658,6 @@ html.darkroom .qr-stage {
   }
 
   .highlight::after,
-  .wechat-btn::before,
   .fx-canvas,
   .crt-scanlines,
   .crt-grain,

@@ -30,7 +30,7 @@
 
   const qrPocket = document.getElementById('qr-pocket');
   const qrBase = document.getElementById('qr-base');
-  const qrS1 = document.getElementById('qr-s1');
+  const qrSlices = [1, 2, 3, 4].map((n) => document.getElementById(`qr-s${n}`));
   const qrA = document.getElementById('qr-a');
   const qrB = document.getElementById('qr-b');
   const qrIdBtn = document.getElementById('qr-id');
@@ -43,11 +43,13 @@
   let fxTimers = [];
   let qrTimers = [];
   let rafId = null;
+  let qrRafId = null;
   let mailTimer = null;
   let idTimer = null;
   let isBusy = false;
   let isWmHovered = false;
   let isQrOpen = false;
+  let lastShatterKind = '';
   let isDarkroom = root.classList.contains('darkroom');
 
   wordmark.setAttribute('aria-pressed', String(isDarkroom));
@@ -174,15 +176,45 @@
     });
   }
 
-  function scheduleIdleGlitch() {
+  function pickShatterKind() {
+    const pool = [
+      { k: 'micro', w: 0.30 },
+      { k: 'gust', w: 0.25 },
+      { k: 'full', w: 0.25 },
+      { k: 'edge', w: 0.20 }
+    ];
+    for (let t = 0; t < 4; t++) {
+      let r = Math.random();
+      for (const item of pool) {
+        r -= item.w;
+        if (r <= 0) {
+          if (item.k !== lastShatterKind || t === 3) {
+            lastShatterKind = item.k;
+            return item.k;
+          }
+          break;
+        }
+      }
+    }
+    return 'full';
+  }
+
+  function scheduleIdleGlitch(isFirst = false) {
     if (reducedMotion) return;
-    const delay = 7500 + Math.random() * 5500; // Organic 7.5s - 13s silence (95/5 rule)
+    // Organic 2-4.5s cadence with occasional 5.5-7.5s calm breathers
+    const delay = isFirst
+      ? rand(1800, 2800)
+      : (Math.random() < 0.18 ? rand(5500, 7500) : rand(2000, 4500));
+
     laterFx(() => {
       if (document.hidden || isWmHovered || isQrOpen || isBusy) {
-        scheduleIdleGlitch();
+        scheduleIdleGlitch(false);
         return;
       }
-      runTvTowerShatter();
+      runTvTowerShatter({
+        kind: pickShatterKind(),
+        withAftershock: Math.random() < 0.26
+      });
     }, delay);
   }
 
@@ -208,7 +240,7 @@
       resetWordmarkLayers(true);
       contactZone.style.opacity = '';
       isBusy = false;
-      scheduleIdleGlitch();
+      scheduleIdleGlitch(true);
     };
 
     if (Math.random() < 0.5) {
@@ -301,13 +333,19 @@
     }, finishIntro);
   }
 
-  // Secondary Glitch (#1 TV Tower Shatter): richly procedurally randomized every single time
-  function runTvTowerShatter(onMidSwap) {
+  // Secondary Glitch (#1 TV Tower Shatter): 4 organic silhouettes + color dominance + random double-tap
+  function runTvTowerShatter(options) {
+    const opts = options || {};
+    const onMidSwap = opts.onMidSwap;
+    const kind = opts.kind || pickShatterKind();
+    const withAftershock = Boolean(opts.withAftershock);
+    const isEcho = Boolean(opts.isEcho);
+
     if (reducedMotion) {
       if (onMidSwap) onMidSwap();
       return;
     }
-    if (isBusy && !onMidSwap) return;
+    if (isBusy && !onMidSwap && !isEcho) return;
 
     clearFx();
     resetWordmarkLayers(true);
@@ -315,123 +353,249 @@
 
     const { w, h } = syncCanvas();
     const wm = getWordmarkRect();
-
-    // Randomize energy, side bias, reach, and frame rhythm each trigger
     const dir = pick([-1, 1]);
-    const swapColors = Math.random() < 0.5;
-    const reachScale = rand(0.28, 0.5);
-    const sideBias = rand(-0.22, 0.22); // Occasionally heavier left or right
-    const barCount = randInt(5, 13);
-    const shardCount = randInt(12, 30);
-    const vSpread = rand(55, 115);
-    const showScanlines = Math.random() < 0.7;
+    const dom = pick(['red', 'cyan', 'mix']);
 
-    const drawShatter = (intensity) => {
+    const pickBarColor = (P) => {
+      if (dom === 'red') return pick([P.ink, P.red, P.red, P.cyan]);
+      if (dom === 'cyan') return pick([P.ink, P.cyan, P.cyan, P.red]);
+      return pick([P.ink, P.red, P.cyan, P.ink]);
+    };
+
+    const done = () => {
+      resetWordmarkLayers(true);
+      if (withAftershock && !isEcho && !isWmHovered && !isQrOpen && !document.hidden) {
+        const gap = randInt(190, 400);
+        laterFx(() => {
+          runTvTowerShatter({
+            kind: pick(['micro', 'gust', 'edge']),
+            withAftershock: false,
+            isEcho: true
+          });
+        }, gap);
+        return;
+      }
+      isBusy = false;
+      scheduleIdleGlitch(false);
+    };
+
+    // 1. MICRO-TICK: 2-4 razor needles + tiny shards, crisp 135ms
+    if (kind === 'micro') {
+      const drawMicro = (k) => {
+        if (!ctx) return;
+        const P = getPalette();
+        clearCanvas();
+        const maxLen = Math.min(w * 0.24, 300);
+        for (let i = 0; i < randInt(2, 4); i++) {
+          const side = pick([-1, 1]);
+          const y = wm.y + rand(4, wm.h - 4);
+          const len = rand(30, maxLen) * k;
+          const x = side < 0 ? wm.x + rand(0, 30) - len : wm.x + wm.w - rand(0, 30);
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = pickBarColor(P);
+          ctx.fillRect(x, y, len, pick([1.5, 2, 2.5]));
+        }
+        for (let i = 0; i < randInt(4, 7); i++) {
+          ctx.globalAlpha = rand(0.5, 0.9);
+          ctx.fillStyle = pickBarColor(P);
+          ctx.fillRect(wm.cx + rand(-w * 0.3, w * 0.3), wm.cy + rand(-48, 48), rand(3, 10), 2);
+        }
+      };
+
+      const P1 = getPalette();
+      drawMicro(1);
+      setWordmarkSplit(P1.cyan, -dir * 5, 0.55, P1.red, dir * 5, 0.55, [
+        { top: randInt(16, 60), bot: randInt(22, 62), dx: dir * randInt(9, 16) }
+      ]);
+
+      laterFx(() => {
+        if (onMidSwap) onMidSwap();
+        const P2 = getPalette();
+        drawMicro(0.45);
+        setWordmarkSplit(P2.cyan, dir * 2, 0.3, P2.red, -dir * 2, 0.3, []);
+      }, 70);
+
+      laterFx(done, 135);
+      return;
+    }
+
+    // 2. ONE-SIDED GUST: all slabs & shards shoot exclusively left or right toward screen edge
+    if (kind === 'gust') {
+      const drawGust = (k) => {
+        if (!ctx) return;
+        const P = getPalette();
+        clearCanvas();
+        const maxLen = Math.min(w * 0.52, 560);
+        const n = Math.max(2, Math.round(randInt(7, 11) * k));
+        for (let i = 0; i < n; i++) {
+          const y = wm.y + rand(-14, wm.h + 12);
+          const sh = pick([2, 3, 5, 7]);
+          const len = rand(55, maxLen) * k;
+          const startX = dir < 0
+            ? wm.x + rand(-6, wm.w * 0.5) - len
+            : wm.x + rand(wm.w * 0.5, wm.w + 6);
+          const col = pickBarColor(P);
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = col;
+          ctx.fillRect(startX, y, len, sh);
+          ctx.globalAlpha = 0.72;
+          ctx.fillStyle = col === P.red ? P.cyan : P.red;
+          ctx.fillRect(startX + dir * rand(5, 16), y + 1, len * 0.55, Math.max(1.5, sh - 2));
+        }
+        const nShards = Math.round(18 * k);
+        for (let i = 0; i < nShards; i++) {
+          const sx = dir < 0
+            ? wm.x - rand(10, Math.min(w * 0.45, 500)) * k
+            : wm.x + wm.w + rand(10, Math.min(w * 0.45, 500)) * k;
+          ctx.globalAlpha = rand(0.5, 0.92);
+          ctx.fillStyle = pickBarColor(P);
+          ctx.fillRect(sx, wm.cy + rand(-76, 76), rand(3, 18), rand(2, 4));
+        }
+      };
+
+      const P1 = getPalette();
+      drawGust(1);
+      setWordmarkSplit(P1.cyan, dir * 8, 0.75, P1.red, dir * 15, 0.72, [
+        { top: randInt(10, 28), bot: randInt(52, 68), dx: dir * randInt(18, 34) },
+        { top: randInt(55, 72), bot: randInt(8, 22), dx: dir * randInt(12, 26) }
+      ]);
+
+      laterFx(() => {
+        if (onMidSwap) onMidSwap();
+        const P2 = getPalette();
+        drawGust(0.52);
+        setWordmarkSplit(P2.cyan, dir * 4, 0.45, P2.red, dir * 7, 0.4, [
+          { top: 34, bot: 46, dx: dir * 10 }
+        ]);
+      }, 90);
+
+      laterFx(done, 195);
+      return;
+    }
+
+    // 3. EDGE RAIL: high/low off-axis architectural rails slicing the empty margins + logo cut
+    if (kind === 'edge') {
+      const railY1 = pick([rand(24, Math.max(36, wm.y - 24)), rand(Math.min(h - 36, wm.y + wm.h + 28), h - 24)]);
+      const railY2 = railY1 < wm.y
+        ? rand(Math.min(h - 36, wm.y + wm.h + 30), h - 24)
+        : rand(24, Math.max(36, wm.y - 24));
+
+      const drawEdge = (k) => {
+        if (!ctx) return;
+        const P = getPalette();
+        clearCanvas();
+        [railY1, railY2].forEach((ry, idx) => {
+          const len = rand(w * 0.32, w * 0.78) * k;
+          const rx = idx === 0 ? rand(0, w * 0.25) : Math.max(0, w - len - rand(0, w * 0.2));
+          const rh = pick([2, 3.5, 5]);
+          const col = pickBarColor(P);
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = col;
+          ctx.fillRect(rx, ry, len, rh);
+          ctx.globalAlpha = 0.72;
+          ctx.fillStyle = col === P.red ? P.cyan : P.red;
+          ctx.fillRect(rx + (idx ? -10 : 10), ry + rh, len * 0.65, 1.5);
+        });
+        for (let i = 0; i < Math.round(12 * k); i++) {
+          ctx.globalAlpha = rand(0.5, 0.9);
+          ctx.fillStyle = pickBarColor(P);
+          ctx.fillRect(rand(12, w - 24), pick([railY1, railY2]) + rand(-18, 18), rand(4, 22), 2);
+        }
+      };
+
+      const P1 = getPalette();
+      drawEdge(1);
+      setWordmarkSplit(P1.cyan, -dir * 8, 0.65, P1.red, dir * 8, 0.65, [
+        { top: randInt(20, 62), bot: randInt(18, 56), dx: dir * randInt(14, 24) }
+      ]);
+
+      laterFx(() => {
+        if (onMidSwap) onMidSwap();
+        const P2 = getPalette();
+        drawEdge(0.45);
+        setWordmarkSplit(P2.cyan, dir * 3, 0.35, P2.red, -dir * 3, 0.35, []);
+      }, 85);
+
+      laterFx(done, 175);
+      return;
+    }
+
+    // 4. FULL TV TOWER BURST: bold architectural slabs both sides + rich shard cloud + scanlines
+    const drawFull = (k) => {
       if (!ctx) return;
       const P = getPalette();
       clearCanvas();
-      const maxReach = Math.min(w * reachScale, 560);
-      const nBars = Math.max(2, Math.round(barCount * intensity));
-
-      for (let i = 0; i < nBars; i++) {
-        const side = Math.random() < 0.5 + sideBias ? -1 : 1;
+      const maxReach = Math.min(w * 0.46, 560);
+      const n = Math.max(3, Math.round(randInt(9, 14) * k));
+      for (let i = 0; i < n; i++) {
+        const side = pick([-1, 1]);
         const y = wm.y + rand(-22, wm.h + 18);
-        const sh = pick([1.5, 2, 3, 4, 6, 8, 10]);
-        const len = rand(36, maxReach) * intensity;
+        const sh = pick([3, 5, 7, 9, 11]);
+        const len = rand(50, maxReach) * k;
         const startX = side < 0
-          ? wm.x + rand(-12, wm.w * 0.5) - len
-          : wm.x + rand(wm.w * 0.35, wm.w + 10);
-        const col = pick([P.ink, P.red, P.cyan, P.ink]);
-
-        ctx.globalAlpha = col === P.ink ? rand(0.84, 0.96) : rand(0.76, 0.92);
+          ? wm.x + rand(-8, wm.w * 0.45) - len
+          : wm.x + rand(wm.w * 0.4, wm.w + 8);
+        const col = pickBarColor(P);
+        ctx.globalAlpha = 0.92;
         ctx.fillStyle = col;
         ctx.fillRect(startX, y, len, sh);
-
-        // Opposite chromatic shadow strip on bar edge
-        ctx.globalAlpha = rand(0.62, 0.86);
+        ctx.globalAlpha = 0.78;
         ctx.fillStyle = col === P.red ? P.cyan : P.red;
-        ctx.fillRect(
-          startX + side * rand(3, 14),
-          y + (sh > 3 ? rand(0.5, 1.5) : 0),
-          len * rand(0.3, 0.85),
-          Math.max(1.5, sh - 2)
-        );
+        ctx.fillRect(startX + side * rand(4, 14), y + 1, len * 0.6, Math.max(1.5, sh - 2));
       }
-
-      const nShards = Math.round(shardCount * intensity);
+      const nShards = Math.round(28 * k);
       for (let i = 0; i < nShards; i++) {
-        const sx = wm.cx + rand(-w * 0.46, w * 0.46) * intensity;
-        const sy = wm.cy + rand(-vSpread, vSpread);
-        ctx.globalAlpha = rand(0.45, 0.95);
-        ctx.fillStyle = pick([P.red, P.cyan, P.ink]);
-        ctx.fillRect(sx, sy, rand(2.5, 18), rand(1.8, 4.5));
+        ctx.globalAlpha = rand(0.5, 0.95);
+        ctx.fillStyle = pickBarColor(P);
+        ctx.fillRect(wm.cx + rand(-w * 0.46, w * 0.46) * k, wm.cy + rand(-95, 95), rand(3, 18), rand(2, 4.5));
       }
-
-      if (showScanlines) {
-        ctx.globalAlpha = (isDarkroom ? 0.075 : 0.045) * intensity;
-        ctx.fillStyle = swapColors ? P.red : P.cyan;
-        for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
-      }
+      ctx.globalAlpha = (isDarkroom ? 0.08 : 0.05) * k;
+      ctx.fillStyle = dom === 'red' ? P.red : P.cyan;
+      for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
     };
 
     const P1 = getPalette();
-    const c1 = swapColors ? P1.red : P1.cyan;
-    const c2 = swapColors ? P1.cyan : P1.red;
-    const abSplit = rand(6, 14);
-
-    // Frame 1: main procedural TV Tower shatter
-    drawShatter(1);
-    setWordmarkSplit(c1, -dir * abSplit, rand(0.68, 0.84), c2, dir * abSplit, rand(0.68, 0.84), [
-      { top: randInt(6, 22), bot: randInt(58, 74), dx: dir * randInt(12, 30) },
-      { top: randInt(40, 58), bot: randInt(22, 40), dx: -dir * randInt(10, 28) },
-      { top: randInt(72, 84), bot: randInt(2, 14), dx: dir * randInt(6, 20) }
+    drawFull(1);
+    setWordmarkSplit(P1.cyan, -dir * 12, 0.82, P1.red, dir * 12, 0.82, [
+      { top: randInt(8, 22), bot: randInt(60, 74), dx: dir * randInt(16, 30) },
+      { top: randInt(42, 56), bot: randInt(24, 38), dx: -dir * randInt(14, 28) },
+      { top: randInt(72, 84), bot: randInt(2, 14), dx: dir * randInt(8, 18) }
     ]);
 
-    const tFrame2 = randInt(78, 102);
-    const tFrame3 = tFrame2 + randInt(72, 95);
-    const tEnd = tFrame3 + randInt(55, 78);
-
-    // Frame 2: counter-recoil (+ optional Darkroom theme flip right inside the flash)
     laterFx(() => {
       if (onMidSwap) onMidSwap();
       const P2 = getPalette();
-      const k1 = swapColors ? P2.red : P2.cyan;
-      const k2 = swapColors ? P2.cyan : P2.red;
-      drawShatter(rand(0.5, 0.68));
-      setWordmarkSplit(k1, dir * rand(4, 7), 0.52, k2, -dir * rand(4, 7), 0.52, [
-        { top: randInt(18, 46), bot: randInt(34, 58), dx: -dir * randInt(7, 13) }
+      drawFull(0.58);
+      setWordmarkSplit(P2.cyan, dir * 5, 0.52, P2.red, -dir * 5, 0.52, [
+        { top: 28, bot: 52, dx: -dir * 10 }
       ]);
-    }, tFrame2);
+    }, 90);
 
-    // Frame 3: micro settle
     laterFx(() => {
       const P3 = getPalette();
-      const k1 = swapColors ? P3.red : P3.cyan;
-      const k2 = swapColors ? P3.cyan : P3.red;
-      drawShatter(0.24);
-      setWordmarkSplit(k1, -dir * 2, 0.28, k2, dir * 2, 0.28, []);
-    }, tFrame3);
+      drawFull(0.24);
+      setWordmarkSplit(P3.cyan, -2, 0.28, P3.red, 2, 0.28, []);
+    }, 170);
 
-    laterFx(() => {
-      resetWordmarkLayers(true);
-      isBusy = false;
-      scheduleIdleGlitch();
-    }, tEnd);
+    laterFx(done, 240);
   }
 
-  // Click / keyboard toggle on nikbelikov -> Darkroom CRT via TV Tower Shatter
+  // Click / keyboard toggle on nikbelikov -> Darkroom CRT via Full TV Tower Shatter
   function toggleDarkroom() {
-    runTvTowerShatter(() => {
-      isDarkroom = !isDarkroom;
-      root.classList.toggle('darkroom', isDarkroom);
-      wordmark.setAttribute('aria-pressed', String(isDarkroom));
-      if (themeMeta) {
-        themeMeta.setAttribute('content', isDarkroom ? '#111618' : '#ffffff');
+    runTvTowerShatter({
+      kind: 'full',
+      onMidSwap: () => {
+        isDarkroom = !isDarkroom;
+        root.classList.toggle('darkroom', isDarkroom);
+        wordmark.setAttribute('aria-pressed', String(isDarkroom));
+        if (themeMeta) {
+          themeMeta.setAttribute('content', isDarkroom ? '#111618' : '#ffffff');
+        }
+        try {
+          localStorage.setItem('theme', isDarkroom ? 'darkroom' : 'light');
+        } catch (e) {}
+        announce(isDarkroom ? 'Darkroom theme enabled' : 'Light theme enabled');
       }
-      try {
-        localStorage.setItem('theme', isDarkroom ? 'darkroom' : 'light');
-      } catch (e) {}
-      announce(isDarkroom ? 'Darkroom theme enabled' : 'Light theme enabled');
     });
   }
 
@@ -449,85 +613,110 @@
     if (e.pointerType === 'mouse') isWmHovered = false;
   });
 
-  // Build verified 29x29 Editorial Dot-Matrix SVG QR (8 radial rings for smooth 120fps bloom)
-  function buildDotQrSvg(size, fg, bg, animated) {
+  // Build verified 29x29 VHS Scanline Pills SVG QR (horizontal merged capsules + sharp finders)
+  function buildVhsQrSvg(size, fg, bg) {
+    const n = 29;
     const isFinder = (x, y) =>
-      (x <= 6 && y <= 6) || (x >= 22 && y <= 6) || (x <= 6 && y >= 22);
+      (x <= 6 && y <= 6) || (x >= n - 7 && y <= 6) || (x <= 6 && y >= n - 7);
+    const bit = (x, y) => ((QR_ROWS[y] >>> (28 - x)) & 1) === 1;
 
-    const rings = Array.from({ length: 8 }, () => '');
-    for (let y = 0; y < 29; y++) {
-      const row = QR_ROWS[y];
-      for (let x = 0; x < 29; x++) {
-        if (((row >>> (28 - x)) & 1) && !isFinder(x, y)) {
-          const dist = Math.hypot(x + 0.5 - 14.5, y + 0.5 - 14.5);
-          const ringIdx = Math.min(7, Math.floor((dist / 20.5) * 8));
-          rings[ringIdx] += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.45"/>`;
+    const finders =
+      '<path fill-rule="evenodd" d="M0,0h7v7h-7z M1,1v5h5v-5z M2,2h3v3h-3z' +
+      ' M22,0h7v7h-7z M23,1v5h5v-5z M24,2h3v3h-3z' +
+      ' M0,22h7v7h-7z M1,23v5h5v-5z M2,24h3v3h-3z"/>';
+
+    let bars = '';
+    for (let y = 0; y < n; y++) {
+      let x = 0;
+      while (x < n) {
+        if (bit(x, y) && !isFinder(x, y)) {
+          const x0 = x;
+          while (x < n && bit(x, y) && !isFinder(x, y)) x++;
+          bars += `<rect x="${(x0 + 0.08).toFixed(2)}" y="${(y + 0.12).toFixed(2)}" width="${(x - x0 - 0.16).toFixed(2)}" height="0.76" rx="0.38"/>`;
+        } else {
+          x++;
         }
       }
     }
 
-    const ringMarkup = rings.map((dots, i) =>
-      animated
-        ? `<g class="qr-ring" style="--d:${55 + i * 32}ms">${dots}</g>`
-        : `<g>${dots}</g>`
-    ).join('');
-
-    const fCls = animated ? ' class="qr-finder"' : '';
-    const finders =
-      `<path${fCls} style="transition-delay:20ms" fill-rule="evenodd" d="M0,0h7v7h-7z M1,1v5h5v-5z M2,2h3v3h-3z"/>` +
-      `<path${fCls} style="transition-delay:55ms" fill-rule="evenodd" d="M22,0h7v7h-7z M23,1v5h5v-5z M24,2h3v3h-3z"/>` +
-      `<path${fCls} style="transition-delay:90ms" fill-rule="evenodd" d="M0,22h7v7h-7z M1,23v5h5v-5z M2,24h3v3h-3z"/>`;
-
     return (
       `<svg width="${size}" height="${size}" viewBox="-3 -3 35 35" role="img" aria-label="WeChat QR code for nikbelikov">` +
       `<rect x="-3" y="-3" width="35" height="35" fill="${bg}"/>` +
-      `<g fill="${fg}">${finders}${ringMarkup}</g>` +
+      `<g fill="${fg}">${finders}${bars}</g>` +
       `</svg>`
     );
   }
 
-  qrBase.innerHTML = buildDotQrSvg(164, 'var(--qr-fg)', 'var(--qr-bg)', true);
-  qrS1.innerHTML = buildDotQrSvg(164, 'var(--qr-fg)', 'var(--qr-bg)', false);
-  qrA.innerHTML = buildDotQrSvg(164, 'var(--ab-a)', 'transparent', false);
-  qrB.innerHTML = buildDotQrSvg(164, 'var(--ab-b)', 'transparent', false);
+  const baseQrMarkup = buildVhsQrSvg(164, 'var(--qr-fg)', 'var(--qr-bg)');
+  qrBase.innerHTML = baseQrMarkup;
+  qrSlices.forEach((el) => { if (el) el.innerHTML = baseQrMarkup; });
+  qrA.innerHTML = buildVhsQrSvg(164, 'var(--ab-a)', 'transparent');
+  qrB.innerHTML = buildVhsQrSvg(164, 'var(--ab-b)', 'transparent');
 
-  function clearQrVhs() {
+  function clearQrFx() {
     qrTimers.forEach(clearTimeout);
     qrTimers = [];
-    [qrS1, qrA, qrB].forEach((el) => {
+    if (qrRafId) {
+      cancelAnimationFrame(qrRafId);
+      qrRafId = null;
+    }
+    qrBase.style.opacity = '1';
+    qrBase.style.transform = 'none';
+    [...qrSlices, qrA, qrB].forEach((el) => {
+      if (!el) return;
       el.style.opacity = '0';
       el.style.transform = 'none';
       el.style.clipPath = 'none';
     });
   }
 
-  function fireQrVhsLock() {
+  // Reveal Animation B: Kinetic 4-Slice Cascade with subtle chromatic convergence
+  function playQrReveal() {
+    clearQrFx();
     if (reducedMotion) return;
-    clearQrVhs();
 
-    qrS1.style.opacity = '1';
-    qrS1.style.clipPath = 'inset(34% 0 46% 0)';
-    qrS1.style.transform = 'translateX(6px)';
+    qrBase.style.opacity = '0';
+    const dir = pick([-1, 1]);
+    const bands = [
+      { top: 0, bot: 75, dir, delay: 0 },
+      { top: 25, bot: 50, dir: -dir, delay: 0.08 },
+      { top: 50, bot: 25, dir, delay: 0.16 },
+      { top: 75, bot: 0, dir: -dir, delay: 0.24 }
+    ];
 
-    qrA.style.opacity = String(isDarkroom ? 0.5 : 0.4);
-    qrA.style.clipPath = 'inset(34% 0 46% 0)';
-    qrA.style.transform = 'translateX(3px)';
+    const t0 = performance.now();
+    const dur = 460;
+    function step(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      bands.forEach((b, i) => {
+        const el = qrSlices[i];
+        if (!el) return;
+        const loc = Math.max(0, Math.min(1, (p - b.delay) / 0.65));
+        const e = easeOutExpo(loc);
+        const dx = b.dir * (1 - e) * 46;
+        el.style.opacity = loc > 0.01 ? '1' : '0';
+        el.style.clipPath = `inset(${b.top}% 0 ${b.bot}% 0)`;
+        el.style.transform = `translateX(${dx}px)`;
+      });
 
-    qrB.style.opacity = String(isDarkroom ? 0.44 : 0.35);
-    qrB.style.clipPath = 'inset(62% 0 24% 0)';
-    qrB.style.transform = 'translateX(-4px)';
+      const abOp = (1 - p) * (isDarkroom ? 0.6 : 0.52);
+      qrA.style.opacity = String(abOp);
+      qrA.style.transform = `translateX(${-8 * (1 - p)}px)`;
+      qrB.style.opacity = String(abOp);
+      qrB.style.transform = `translateX(${8 * (1 - p)}px)`;
 
-    qrTimers.push(setTimeout(() => {
-      qrS1.style.transform = 'translateX(-3px)';
-      qrA.style.transform = 'translateX(-1.5px)';
-      qrB.style.opacity = '0';
-    }, 75));
-
-    qrTimers.push(setTimeout(clearQrVhs, 145));
+      if (p < 1) {
+        qrRafId = requestAnimationFrame(step);
+      } else {
+        qrRafId = null;
+        clearQrFx();
+      }
+    }
+    qrRafId = requestAnimationFrame(step);
   }
 
   function setQrOpen(open) {
-    clearQrVhs();
+    clearQrFx();
     isQrOpen = open;
     hero.classList.toggle('qr-open', open);
     qrPocket.classList.toggle('is-open', open);
@@ -538,7 +727,7 @@
     contactZone.classList.toggle('is-pinned', open || btnMail.classList.contains('is-copied'));
 
     if (open) {
-      qrTimers.push(setTimeout(fireQrVhsLock, 320));
+      qrTimers.push(setTimeout(playQrReveal, 60));
     }
   }
 
@@ -589,11 +778,13 @@
     e.stopPropagation();
     await copyText(WECHAT_ID);
     clearTimeout(idTimer);
-    qrIdBtn.textContent = '✓ copied';
+    qrIdBtn.classList.remove('is-copied');
+    void qrIdBtn.offsetWidth;
+    qrIdBtn.classList.add('is-copied');
     announce('WeChat ID copied to clipboard');
     idTimer = setTimeout(() => {
-      qrIdBtn.textContent = WECHAT_ID;
-    }, 1500);
+      qrIdBtn.classList.remove('is-copied');
+    }, 1350);
   });
 
   btnMail.addEventListener('click', async (e) => {
