@@ -1,7 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { transform } from 'esbuild';
-import { minify as minifyHtml } from 'html-minifier-terser';
+import minifyHtml from '@minify-html/node';
 
 const DIST = 'dist';
 const STATIC_FILES = ['CNAME', 'favicon.png', 'robots.txt', 'sitemap.xml'];
@@ -71,37 +71,31 @@ async function build() {
     () => `<script>${jsResult.code.trim()}</script>`
   );
 
-  // 6. Minify HTML & inline SVGs
-  const finalHtml = await minifyHtml(html, {
-    collapseWhitespace: true,
-    conservativeCollapse: false,
-    removeComments: true,
-    removeRedundantAttributes: true,
-    removeEmptyAttributes: true,
-    removeScriptTypeAttributes: true,
-    removeStyleLinkTypeAttributes: true,
-    useShortDoctype: true,
-    collapseBooleanAttributes: true,
-    decodeEntities: true,
-    minifyCSS: false,
-    minifyJS: false
+  // 6. Minify HTML & inline SVGs with Rust @minify-html/node
+  const finalHtml = minifyHtml.minify(Buffer.from(html, 'utf8'), {
+    keep_closing_tags: true,
+    keep_html_and_head_opening_tags: true,
+    keep_comments: false,
+    minify_css: false,
+    minify_js: false
   });
 
-  await writeFile(`${DIST}/index.html`, finalHtml, 'utf8');
+  await writeFile(`${DIST}/index.html`, finalHtml);
 
   // 7. Copy static site files
   await Promise.all(
     STATIC_FILES.map((file) => cp(file, `${DIST}/${file}`))
   );
 
-  const outBytes = Buffer.byteLength(finalHtml);
+  const outBytes = finalHtml.length;
   const gzipBytes = gzipSync(finalHtml, { level: 9 }).length;
+  const brotliBytes = brotliCompressSync(finalHtml).length;
   const savedPct = (((rawTotalBytes - outBytes) / rawTotalBytes) * 100).toFixed(1);
 
   console.log(`Built ${DIST}/index.html`);
   console.log(`  Source (HTML+CSS+JS): ${(rawTotalBytes / 1024).toFixed(2)} KB`);
   console.log(`  Minified single-file: ${(outBytes / 1024).toFixed(2)} KB (-${savedPct}%)`);
-  console.log(`  Gzipped over wire:    ${(gzipBytes / 1024).toFixed(2)} KB`);
+  console.log(`  Gzip: ${(gzipBytes / 1024).toFixed(2)} KB · Brotli: ${(brotliBytes / 1024).toFixed(2)} KB`);
 }
 
 build().catch((err) => {
