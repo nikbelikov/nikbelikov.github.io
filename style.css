@@ -1,9 +1,47 @@
+:root {
+  --bg: #ffffff;
+  --fg: #000000;
+  --inv-fg: #ffffff;
+  --slice-bg: #ffffff;
+  --ab-a: #06b6d4;
+  --ab-b: #dc2626;
+  --ab-blend: multiply;
+  --qr-bg: #ffffff;
+  --qr-fg: #000000;
+  --icon-rest: 0.16;
+  --icon-awake: 0.44;
+}
+
+html.darkroom {
+  --bg: #111618;
+  --fg: #e8ecea;
+  --inv-fg: #141a1c;
+  --slice-bg: #151b1d;
+  --ab-a: #22e3f0;
+  --ab-b: #ff3b3b;
+  --ab-blend: screen;
+  --qr-bg: #e8ecea;
+  --qr-fg: #111618;
+  --icon-rest: 0.22;
+  --icon-awake: 0.56;
+}
+
 html {
   font-family: "Averia Serif Libre", serif;
   font-weight: 300;
   font-style: normal;
-  background-color: white;
-  color: black;
+  background-color: var(--bg);
+  color: var(--fg);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+html.darkroom body {
+  background: radial-gradient(circle at 50% 45%, #151b1d 0%, #13191b 42%, #0b0f10 94%);
+}
+
+body {
+  position: relative;
+  overflow-x: hidden;
 }
 
 .sr-only {
@@ -19,8 +57,54 @@ html {
 }
 
 ::selection {
-  background: black;
-  color: white;
+  background: var(--fg);
+  color: var(--inv-fg);
+}
+
+/* Full-viewport procedural glitch canvas */
+.fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 8;
+}
+
+/* Darkroom CRT atmosphere */
+.crt-scanlines,
+.crt-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.crt-scanlines {
+  z-index: 20;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, 0.32) 2px,
+    rgba(0, 0, 0, 0.32) 3px
+  );
+}
+
+.crt-grain {
+  z-index: 21;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 160px 160px;
+}
+
+html.darkroom .crt-scanlines {
+  opacity: 0.24;
+}
+
+html.darkroom .crt-grain {
+  opacity: 0.09;
 }
 
 main {
@@ -38,26 +122,86 @@ main {
   }
 }
 
-h1 {
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+}
+
+/* Prevent flash before VHS intro */
+html.is-loading .wm-real,
+html.is-loading .contact-zone {
+  opacity: 0;
+}
+
+/* Wordmark & VHS Layers */
+.wordmark {
+  position: relative;
+  display: inline-block;
   font-size: clamp(36px, 12vw, 50px);
+  line-height: 1.15;
   white-space: nowrap;
-  cursor: default;
-  margin-bottom: 20px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-h1:hover .highlight {
-  color: black;
+.wordmark:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 6px;
 }
 
-h1:hover .highlight::after {
-  width: 0;
+.wm-layer {
+  font-size: inherit;
+  font-weight: 300;
+  line-height: inherit;
+  margin: 0;
 }
 
+.wm-real {
+  position: relative;
+  z-index: 2;
+  will-change: transform, opacity;
+}
+
+html.darkroom .wm-real {
+  text-shadow: 0 0 22px rgba(205, 236, 230, 0.15);
+}
+
+.wm-clone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -80px;
+  right: -80px;
+  padding: 0 80px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+  will-change: transform, clip-path, opacity;
+}
+
+.wm-slice {
+  background-color: var(--slice-bg);
+}
+
+.wm-tint {
+  z-index: 5;
+  mix-blend-mode: var(--ab-blend);
+}
+
+.wm-tint .highlight::after {
+  background: currentColor;
+}
+
+/* Signature highlight box */
 .highlight {
   position: relative;
   isolation: isolate;
-  color: white;
-  transition: color .3s;
+  color: var(--inv-fg);
+  transition: color 0.3s ease;
 }
 
 .highlight::after {
@@ -67,53 +211,418 @@ h1:hover .highlight::after {
   right: 0;
   width: 100%;
   height: 100%;
-  background: black;
-  transition: width .3s;
+  background: var(--fg);
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: -1;
 }
 
-ul {
-  list-style: none;
-  padding: 0;
+.wordmark:focus-visible .wm-real .highlight {
+  color: var(--fg);
+}
+
+.wordmark:focus-visible .wm-real .highlight::after {
+  width: 0;
+}
+
+@media (hover: hover) {
+  .wordmark:hover .wm-real .highlight {
+    color: var(--fg);
+  }
+
+  .wordmark:hover .wm-real .highlight::after {
+    width: 0;
+  }
+}
+
+/* Inline Silky Dot-Matrix WeChat QR Pocket */
+.qr-pocket {
+  display: grid;
+  grid-template-rows: 0fr;
   margin: 0;
+  transition: grid-template-rows 0.48s cubic-bezier(0.16, 1, 0.3, 1), margin 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qr-pocket.is-open {
+  grid-template-rows: 1fr;
+  margin: 18px 0 12px;
+}
+
+.qr-pocket-inner {
+  overflow: hidden;
+  padding: 0 18px;
   display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-ul>li {
-  margin: 0 4px;
+.qr-stage {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--qr-bg);
+  transition: background-color 0.3s ease, box-shadow 0.4s ease;
 }
 
-ul>li>a {
+html.darkroom .qr-stage {
+  box-shadow: 0 0 28px rgba(215, 236, 232, 0.14);
+}
+
+.qr-base,
+.qr-vhs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-vhs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, clip-path, opacity;
+}
+
+.qr-vhs-slice {
+  z-index: 4;
+}
+
+.qr-vhs-tint {
+  z-index: 5;
+  mix-blend-mode: var(--ab-blend);
+}
+
+.qr-finder {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.72);
+  transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qr-pocket.is-open .qr-finder {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.qr-ring {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 14.5px 14.5px;
+  transform: scale(0.86);
+  transition: opacity 0.28s ease var(--d), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1) var(--d);
+}
+
+.qr-pocket.is-open .qr-ring {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.qr-pocket:not(.is-open) .qr-ring,
+.qr-pocket:not(.is-open) .qr-finder {
+  transition: opacity 0.16s ease, transform 0.2s ease;
+}
+
+.qr-id {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--fg);
+  opacity: 0;
+  transform: translateY(-4px);
+  cursor: pointer;
+  transition: opacity 0.3s ease 0.22s, transform 0.3s ease 0.22s;
+}
+
+.qr-pocket.is-open .qr-id {
+  opacity: 0.45;
+  transform: translateY(0);
+}
+
+.qr-pocket.is-open .qr-id:hover,
+.qr-pocket.is-open .qr-id:focus-visible {
+  opacity: 1;
+}
+
+.qr-id:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.qr-pocket:not(.is-open) .qr-id {
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+/* Generous Magnetic Proximity Hover Zone + Symmetric 1-2-1 Wing Dock */
+.contact-zone {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  /* Wide invisible proximity field left, right, above, and below */
+  padding: 18px 96px 26px;
+  margin-top: 4px;
+  transition: opacity 0.45s ease;
+}
+
+.contact-dock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.core-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  z-index: 2;
+}
+
+.wing {
+  position: absolute;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+}
+
+/*
+ * Asymmetric micro-compensation for true optical spacing:
+ * Telegram tapers to a sharp left nose while Email has a flat right wall,
+ * equalizing perceived white space to ~21-22px between every adjacent icon.
+ */
+.wing-left {
+  right: 100%;
+  padding-right: 0px;
+  transform: translate(12px, -50%) scale(0.88);
+}
+
+.wing-right {
+  left: 100%;
+  padding-left: 1px;
+  transform: translate(-12px, -50%) scale(0.88);
+}
+
+.contact-zone:hover .wing,
+.contact-zone:focus-within .wing,
+.contact-zone.is-pinned .wing {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%) scale(1);
+}
+
+/* Icon Buttons & Optical Calibration */
+.ic-btn {
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  color: black;
-  padding: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
-ul>li>a:focus-visible {
-  outline: 2px solid currentColor;
+.ic-btn:focus-visible {
+  outline: 2px solid var(--fg);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 
-ul>li>a:hover svg,
-ul>li>a:focus-visible svg {
-  transform: scale(1.2);
+.ic-svg {
+  display: block;
+  opacity: var(--icon-rest);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.contact-zone:hover .ic-svg,
+.contact-zone:focus-within .ic-svg {
+  opacity: var(--icon-awake);
+}
+
+.ic-btn:hover .ic-svg,
+.ic-btn:focus-visible .ic-svg {
   opacity: 1;
 }
 
-ul>li>a>svg {
-  width: 30px;
-  height: 30px;
-  fill: currentColor;
-  transition: transform .3s, opacity .3s;
-  opacity: 0.1;
+/*
+ * Optical size & center-of-mass calibration (all 4 SVGs use tight 100% viewBoxes):
+ * Balanced ink density so LinkedIn matches the solid presence of WeChat/Telegram/Email
+ * and the visual air between all four icons reads evenly.
+ */
+.ic-wechat {
+  width: 26.5px;
+  height: 21px;
+  transform: translate(1px, 0.5px);
+}
+.wechat-btn:hover .ic-wechat,
+.wechat-btn:focus-visible .ic-wechat {
+  transform: translate(1px, 0.5px) scale(1.16);
+}
+
+.ic-tg {
+  width: 25.5px;
+  height: 21px;
+  transform: translate(-1px, 0.5px);
+}
+.tg-btn:hover .ic-tg,
+.tg-btn:focus-visible .ic-tg {
+  transform: translate(-1px, 0.5px) scale(1.16);
+}
+
+.ic-mail {
+  width: 24.5px;
+  height: 20px;
+  transform: translate(0px, 0px);
+}
+.mail-btn:hover .ic-mail,
+.mail-btn:focus-visible .ic-mail {
+  transform: scale(1.16);
+}
+
+.ic-li {
+  width: 23.5px;
+  height: 21.5px;
+  transform: translate(0px, -0.5px);
+}
+.li-btn:hover .ic-li,
+.li-btn:focus-visible .ic-li {
+  transform: translate(0px, -0.5px) scale(1.16);
+}
+
+.ic-check {
+  width: 23px;
+  height: 23px;
+}
+
+/* Active WeChat Sharp Inverted Plaque (#2 Плашка — mirrors nik[belikov]) */
+.wechat-btn::before {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  background: var(--fg);
+  z-index: -1;
+  opacity: 0;
+  transform: translate(1px, 0) scale(0.76);
+  transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+}
+
+.wechat-btn.is-active {
+  color: var(--inv-fg);
+}
+
+.wechat-btn.is-active::before {
+  opacity: 1;
+  transform: translate(1px, 0) scale(1);
+}
+
+.wechat-btn.is-active .ic-wechat {
+  opacity: 1;
+  transform: translate(1px, 0.5px) scale(0.82);
+}
+
+.wechat-btn.is-active:hover .ic-wechat,
+.wechat-btn.is-active:focus-visible .ic-wechat {
+  transform: translate(1px, 0.5px) scale(0.9);
+}
+
+/* Keep non-active icons whisper-quiet while QR is open until hovered */
+.contact-zone.qr-active .ic-btn:not(.wechat-btn) .ic-svg {
+  opacity: var(--icon-rest);
+}
+
+.contact-zone.qr-active .ic-btn:not(.wechat-btn):hover .ic-svg,
+.contact-zone.qr-active .ic-btn:not(.wechat-btn):focus-visible .ic-svg {
+  opacity: 1;
+}
+
+/* Email -> Animated Stroke Checkmark Morph */
+.icon-layer {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+}
+
+.icon-mail {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  filter: blur(0px);
+}
+
+.icon-check {
+  opacity: 0;
+  transform: scale(0.55) rotate(-10deg);
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.mail-btn.is-copied .icon-mail {
+  opacity: 0;
+  transform: scale(0.6) rotate(8deg);
+  filter: blur(2px);
+}
+
+.mail-btn.is-copied .icon-check {
+  opacity: 1;
+  transform: scale(1.1) rotate(0deg);
+  filter: blur(0px);
+}
+
+.mail-btn.is-copied .ic-check {
+  opacity: 1;
+}
+
+.check-path {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  transition: stroke-dashoffset 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
+}
+
+.mail-btn.is-copied .check-path {
+  stroke-dashoffset: 0;
+}
+
+/* Touch devices (no hover / coarse pointer): show all 4 icons calmly in one balanced row */
+@media (hover: none), (pointer: coarse) {
+  .contact-zone {
+    padding: 14px 24px 22px;
+  }
+
+  .wing {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(0, -50%) scale(1);
+  }
+
+  .ic-svg {
+    opacity: 0.28;
+  }
+
+  .qr-pocket.is-open .qr-id {
+    opacity: 0.65;
+  }
 }
 
 @media (prefers-contrast: more) {
-  ul>li>a>svg {
+  .ic-svg {
     opacity: 1;
   }
 }
@@ -123,11 +632,16 @@ ul>li>a>svg {
     color: CanvasText;
   }
 
-  .highlight::after {
+  .highlight::after,
+  .wechat-btn::before,
+  .fx-canvas,
+  .crt-scanlines,
+  .crt-grain,
+  .wm-clone {
     display: none;
   }
 
-  ul>li>a>svg {
+  .ic-svg {
     opacity: 1;
   }
 }
