@@ -4,7 +4,7 @@ import { transform } from 'esbuild';
 import minifyHtml from '@minify-html/node';
 
 const DIST = 'dist';
-const STATIC_FILES = ['CNAME', 'favicon.png', 'robots.txt', 'sitemap.xml'];
+const STATIC_FILES = ['CNAME', 'favicon.png', 'robots.txt', 'sitemap.xml', 'sounds'];
 
 async function build() {
   await rm(DIST, { recursive: true, force: true });
@@ -82,9 +82,9 @@ async function build() {
 
   await writeFile(`${DIST}/index.html`, finalHtml);
 
-  // 7. Copy static site files
+  // 7. Copy static site files & audio sprites
   await Promise.all(
-    STATIC_FILES.map((file) => cp(file, `${DIST}/${file}`))
+    STATIC_FILES.map((file) => cp(file, `${DIST}/${file}`, { recursive: true }))
   );
 
   const outBytes = finalHtml.length;

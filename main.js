@@ -812,6 +812,171 @@
     }, 1750);
   });
 
+  // Tactile UI sounds (MIT-licensed sprites from joshwcomeau/button-sounds)
+  // Sprite layout: sample i (1..count) -> press at [i, 0.19s], release at [i + 0.2, 0.79s]
+  const SOUNDS = {
+    'hi75-soft': { url: 'sounds/hi75-soft.mp3', count: 7, volume: 0.5, pitch: 0.1 },
+    iidx: { url: 'sounds/iidx.mp3', count: 4, volume: 0.5, pitch: 0.1 }
+  };
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  const rawSoundCache = new Map();
+  const decodedSoundCache = new Map();
+  const resolvedSoundCache = new Map();
+  const lastSoundIdx = Object.create(null);
+
+  function getAudioCtx() {
+    if (!audioCtx && AudioCtx) {
+      try {
+        audioCtx = new AudioCtx();
+      } catch (e) {}
+    }
+    return audioCtx;
+  }
+
+  function fetchSoundBytes(name) {
+    if (!rawSoundCache.has(name)) {
+      const cfg = SOUNDS[name];
+      const p = fetch(cfg.url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null)
+        .then((buf) => {
+          if (!buf) rawSoundCache.delete(name);
+          return buf;
+        });
+      rawSoundCache.set(name, p);
+    }
+    return rawSoundCache.get(name);
+  }
+
+  function loadSoundBuffer(name) {
+    if (!AudioCtx) return Promise.resolve(null);
+    if (!decodedSoundCache.has(name)) {
+      const p = fetchSoundBytes(name)
+        .then((buf) => {
+          if (!buf) return null;
+          const ac = getAudioCtx();
+          if (!ac) return null;
+          return ac.decodeAudioData(buf.slice(0));
+        })
+        .then((decoded) => {
+          if (decoded) {
+            resolvedSoundCache.set(name, decoded);
+          } else {
+            decodedSoundCache.delete(name);
+          }
+          return decoded;
+        })
+        .catch(() => {
+          decodedSoundCache.delete(name);
+          return null;
+        });
+      decodedSoundCache.set(name, p);
+    }
+    return decodedSoundCache.get(name);
+  }
+
+  function playDecodedBuffer(ac, buffer, name, variant) {
+    const cfg = SOUNDS[name];
+    const key = `${name}:${variant}`;
+    let idx = randInt(1, cfg.count);
+    if (cfg.count > 1 && idx === lastSoundIdx[key]) {
+      idx = (idx % cfg.count) + 1;
+    }
+    lastSoundIdx[key] = idx;
+
+    const offset = variant === 'press' ? idx : idx + 0.2;
+    const duration = variant === 'press' ? 0.19 : 0.79;
+    try {
+      const src = ac.createBufferSource();
+      const gain = ac.createGain();
+      src.buffer = buffer;
+      src.playbackRate.value = cfg.pitch ? rand(1 - cfg.pitch, 1 + cfg.pitch) : 1;
+      gain.gain.value = cfg.volume;
+      src.connect(gain);
+      gain.connect(ac.destination);
+      src.start(0, offset, duration);
+    } catch (e) {}
+  }
+
+  function playSound(name, variant) {
+    if (!SOUNDS[name] || !AudioCtx) return;
+    const ac = getAudioCtx();
+    if (!ac) return;
+    if (ac.state === 'suspended') {
+      ac.resume().catch(() => {});
+    }
+
+    const ready = resolvedSoundCache.get(name);
+    if (ready) {
+      playDecodedBuffer(ac, ready, name, variant);
+      return;
+    }
+
+    const tTrigger = performance.now();
+    loadSoundBuffer(name).then((buffer) => {
+      if (!buffer || performance.now() - tTrigger > 260) return;
+      playDecodedBuffer(ac, buffer, name, variant);
+    });
+  }
+
+  function wireSound(el, name, opts = {}) {
+    if (!el || !AudioCtx) return;
+    const { allowSpace = true, skipIf } = opts;
+
+    const prefetch = () => { fetchSoundBytes(name); };
+    el.addEventListener('pointerenter', prefetch, { once: true });
+    el.addEventListener('focus', prefetch, { once: true });
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (skipIf && skipIf(e)) return;
+      playSound(name, 'press');
+      const onUp = () => {
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        playSound(name, 'release');
+      };
+      window.addEventListener('pointerup', onUp, { once: true });
+      window.addEventListener('pointercancel', onUp, { once: true });
+    });
+
+    el.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const isTriggerKey = e.key === 'Enter' || (allowSpace && e.key === ' ');
+      if (!isTriggerKey) return;
+      if (skipIf && skipIf(e)) return;
+      const key = e.key;
+      playSound(name, 'press');
+      const onKeyUp = (upEvent) => {
+        if (upEvent && upEvent.key !== key) return;
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onBlur);
+        playSound(name, 'release');
+      };
+      const onBlur = () => {
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onBlur);
+      };
+      window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', onBlur, { once: true });
+    });
+  }
+
+  wireSound(wordmark, 'hi75-soft');
+  wireSound(btnMail, 'iidx', {
+    allowSpace: false,
+    skipIf: (e) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+  });
+  wireSound(qrIdBtn, 'iidx');
+
+  // Gently warm up MP3 bytes after intro so first click/tap has minimal latency
+  setTimeout(() => {
+    fetchSoundBytes('hi75-soft');
+    fetchSoundBytes('iidx');
+  }, 1200);
+
   // Launch randomized intro once fonts/DOM are ready
   const start = () => runIntro();
   if (document.fonts && document.fonts.ready) {
