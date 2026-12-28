@@ -174,9 +174,9 @@ html.darkroom .wm-real {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -80px;
-  right: -80px;
-  padding: 0 80px;
+  left: -120px;
+  right: -120px;
+  padding: 0 120px;
   pointer-events: none;
   opacity: 0;
   z-index: 4;

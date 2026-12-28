@@ -25,9 +25,8 @@
   const wmMain = document.getElementById('wm-main');
   const layerA = document.getElementById('layer-a');
   const layerB = document.getElementById('layer-b');
-  const layerS1 = document.getElementById('layer-s1');
-  const layerS2 = document.getElementById('layer-s2');
-  const layerS3 = document.getElementById('layer-s3');
+  const sliceLayers = [1, 2, 3, 4, 5].map((n) => document.getElementById(`layer-s${n}`));
+  const cloneLayers = [layerA, layerB, ...sliceLayers];
 
   const qrPocket = document.getElementById('qr-pocket');
   const qrBase = document.getElementById('qr-base');
@@ -41,17 +40,14 @@
   const btnMail = document.getElementById('btn-mail');
   const liveStatus = document.getElementById('live-status');
 
-  const cloneLayers = [layerA, layerB, layerS1, layerS2, layerS3];
-  const sliceLayers = [layerS1, layerS2, layerS3];
-
   let fxTimers = [];
   let qrTimers = [];
+  let rafId = null;
   let mailTimer = null;
   let idTimer = null;
   let isBusy = false;
   let isWmHovered = false;
   let isQrOpen = false;
-  let lastArchetype = -1;
   let isDarkroom = root.classList.contains('darkroom');
 
   wordmark.setAttribute('aria-pressed', String(isDarkroom));
@@ -59,6 +55,7 @@
   const rand = (min, max) => min + Math.random() * (max - min);
   const randInt = (min, max) => Math.floor(rand(min, max + 1));
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 
   function announce(msg) {
     if (!liveStatus) return;
@@ -91,9 +88,13 @@
     ctx.restore();
   }
 
-  function clearFxTimers() {
+  function clearFx() {
     fxTimers.forEach(clearTimeout);
     fxTimers = [];
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     isBusy = false;
   }
 
@@ -103,11 +104,27 @@
     return id;
   }
 
-  function resetWordmarkLayers() {
+  function animate(duration, onFrame, onDone) {
+    const t0 = performance.now();
+    function step(now) {
+      const p = Math.min(1, (now - t0) / duration);
+      onFrame(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = null;
+        if (onDone) onDone();
+      }
+    }
+    rafId = requestAnimationFrame(step);
+  }
+
+  function resetWordmarkLayers(showMain = true) {
     clearCanvas();
-    wmMain.style.opacity = '1';
+    wmMain.style.opacity = showMain ? '1' : '0';
     wmMain.style.transform = 'none';
     cloneLayers.forEach((el) => {
+      if (!el) return;
       el.style.opacity = '0';
       el.style.transform = 'none';
       el.style.clipPath = 'none';
@@ -117,8 +134,8 @@
 
   function getPalette() {
     return isDarkroom
-      ? { red: '#ff3b3b', cyan: '#22e3f0', ink: '#e8ecea', blue: '#3b82f6', clear: '#111618' }
-      : { red: '#dc2626', cyan: '#06b6d4', ink: '#000000', blue: '#2563eb', clear: '#ffffff' };
+      ? { red: '#ff3b3b', cyan: '#22e3f0', ink: '#e8ecea' }
+      : { red: '#dc2626', cyan: '#06b6d4', ink: '#000000' };
   }
 
   function getWordmarkRect() {
@@ -145,6 +162,7 @@
     layerB.style.transform = `translateX(${xB}px)`;
 
     sliceLayers.forEach((el, i) => {
+      if (!el) return;
       const s = slices && slices[i];
       if (!s) {
         el.style.opacity = '0';
@@ -156,31 +174,6 @@
     });
   }
 
-  function setIntroSlices(x1, x2, x3, abShift, abOpacity) {
-    const P = getPalette();
-    layerS1.style.opacity = '1';
-    layerS1.style.clipPath = 'inset(0% 0 66% 0)';
-    layerS1.style.transform = `translateX(${x1}px)`;
-
-    layerS2.style.opacity = '1';
-    layerS2.style.clipPath = 'inset(34% 0 32% 0)';
-    layerS2.style.transform = `translateX(${x2}px)`;
-
-    layerS3.style.opacity = '1';
-    layerS3.style.clipPath = 'inset(68% 0 0% 0)';
-    layerS3.style.transform = `translateX(${x3}px)`;
-
-    layerA.style.color = P.cyan;
-    layerA.style.opacity = abShift ? String(abOpacity) : '0';
-    layerA.style.clipPath = 'none';
-    layerA.style.transform = `translateX(${-abShift}px)`;
-
-    layerB.style.color = P.red;
-    layerB.style.opacity = abShift ? String(abOpacity * 0.9) : '0';
-    layerB.style.clipPath = 'none';
-    layerB.style.transform = `translateX(${abShift}px)`;
-  }
-
   function scheduleIdleGlitch() {
     if (reducedMotion) return;
     const delay = 7500 + Math.random() * 5500; // Organic 7.5s - 13s silence (95/5 rule)
@@ -189,372 +182,256 @@
         scheduleIdleGlitch();
         return;
       }
-      runGenerativeGlitch();
+      runTvTowerShatter();
     }, delay);
   }
 
-  // #1 VHS Tracking Slice Intro (3 horizontal strips snapping in + crisp chromatic settling slice)
-  function runVhsIntro() {
+  // Intro: randomly picks between #4 Pixel-Sort Materialize and #10 Kinetic 5-Slice Cascade
+  function runIntro() {
     if (reducedMotion) {
       root.classList.remove('is-loading');
       return;
     }
 
-    clearFxTimers();
-    resetWordmarkLayers();
+    clearFx();
+    resetWordmarkLayers(false);
     isBusy = true;
 
     root.classList.remove('is-loading');
     contactZone.style.opacity = '0';
-    wmMain.style.opacity = '0';
 
-    const abOp = isDarkroom ? 0.62 : 0.52;
-    setIntroSlices(-18, 22, -12, 4, abOp);
+    const { w } = syncCanvas();
+    const wm = getWordmarkRect();
+    const P = getPalette();
 
-    laterFx(() => setIntroSlices(9, -12, 6, 3, abOp * 0.85), 115);
-    laterFx(() => setIntroSlices(-4, 5, -2, 1.8, abOp * 0.65), 235);
-    laterFx(() => {
-      resetWordmarkLayers();
-    }, 360);
-
-    // Fine tracking aftershock slice before settling
-    laterFx(() => {
-      const P = getPalette();
-      layerS1.style.opacity = '1';
-      layerS1.style.clipPath = 'inset(24% 0 58% 0)';
-      layerS1.style.transform = 'translateX(6px)';
-
-      layerA.style.color = P.cyan;
-      layerA.style.opacity = String(isDarkroom ? 0.45 : 0.36);
-      layerA.style.clipPath = 'inset(24% 0 58% 0)';
-      layerA.style.transform = 'translateX(-2.5px)';
-    }, 555);
-
-    laterFx(() => {
-      resetWordmarkLayers();
+    const finishIntro = () => {
+      resetWordmarkLayers(true);
       contactZone.style.opacity = '';
       isBusy = false;
       scheduleIdleGlitch();
-    }, 695);
-  }
+    };
 
-  // #10 Living Generative Director: picks a weighted procedural full-viewport glitch each time
-  function chooseArchetype() {
-    const weights = [
-      { id: 1, w: 0.32 }, // TV Tower Shatter
-      { id: 2, w: 0.28 }, // Edge-to-Edge VHS Tape Tear
-      { id: 3, w: 0.20 }, // Pixel-Sort Wind
-      { id: 6, w: 0.12 }, // Datamosh Macroblocks
-      { id: 9, w: 0.08 }  // Brutalist Color Ribbon
+    if (Math.random() < 0.5) {
+      // Intro A (#4): Pixel-Sort Materialize
+      const streaks = Array.from({ length: 24 }, () => ({
+        y: wm.y + rand(2, wm.h - 2),
+        lh: rand(1.5, 4),
+        side: Math.random() < 0.5 ? -1 : 1,
+        len: rand(w * 0.25, Math.min(w * 0.65, 640)),
+        c1: pick([P.red, P.cyan]),
+        anchorOffset: rand(-wm.w * 0.3, wm.w * 0.3)
+      }));
+
+      animate(560, (p) => {
+        if (!ctx) return;
+        clearCanvas();
+        const inv = 1 - easeOutExpo(p);
+        streaks.forEach((s) => {
+          const x0 = wm.cx + s.side * s.anchorOffset;
+          const x1 = x0 + s.side * s.len * inv;
+          const g = ctx.createLinearGradient(x0, s.y, x1, s.y);
+          g.addColorStop(0, P.ink);
+          g.addColorStop(0.3, s.c1);
+          g.addColorStop(0.75, s.c1 === P.red ? P.cyan : P.red);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = 0.3 + 0.65 * (1 - p * 0.6);
+          ctx.fillStyle = g;
+          ctx.fillRect(Math.min(x0, x1), s.y, Math.abs(x1 - x0), s.lh);
+        });
+
+        if (p > 0.35) {
+          const q = (p - 0.35) / 0.65;
+          wmMain.style.opacity = String(q);
+          layerA.style.color = P.cyan;
+          layerA.style.opacity = String((1 - q) * 0.75);
+          layerA.style.transform = `translateX(${-16 * (1 - q)}px)`;
+          layerB.style.color = P.red;
+          layerB.style.opacity = String((1 - q) * 0.75);
+          layerB.style.transform = `translateX(${16 * (1 - q)}px)`;
+        }
+      }, () => {
+        clearCanvas();
+        wmMain.style.opacity = '1';
+        layerA.style.opacity = '0';
+        layerB.style.opacity = '0';
+        const s0 = sliceLayers[0];
+        if (s0) {
+          s0.style.opacity = '1';
+          s0.style.clipPath = 'inset(28% 0 54% 0)';
+          s0.style.transform = `translateX(${pick([-8, 8])}px)`;
+        }
+        laterFx(finishIntro, 100);
+      });
+      return;
+    }
+
+    // Intro B (#10): Kinetic 5-Slice Cascade with colored comet tails
+    const startDir = pick([-1, 1]);
+    const bands = [
+      { top: 0, bot: 80, dir: startDir, delay: 0 },
+      { top: 20, bot: 60, dir: -startDir, delay: 0.08 },
+      { top: 40, bot: 40, dir: startDir, delay: 0.16 },
+      { top: 60, bot: 20, dir: -startDir, delay: 0.24 },
+      { top: 80, bot: 0, dir: startDir, delay: 0.32 }
     ];
 
-    for (let attempt = 0; attempt < 4; attempt++) {
-      let r = Math.random();
-      for (const item of weights) {
-        r -= item.w;
-        if (r <= 0) {
-          if (item.id !== lastArchetype || attempt === 3) {
-            lastArchetype = item.id;
-            return item.id;
-          }
-          break;
+    animate(680, (p) => {
+      if (ctx) clearCanvas();
+      bands.forEach((b, i) => {
+        const local = Math.max(0, Math.min(1, (p - b.delay) / 0.56));
+        const e = easeOutExpo(local);
+        const dx = b.dir * (1 - e) * 110;
+        const el = sliceLayers[i];
+        if (el) {
+          el.style.opacity = local > 0.01 ? '1' : '0';
+          el.style.clipPath = `inset(${b.top}% 0 ${b.bot}% 0)`;
+          el.style.transform = `translateX(${dx}px)`;
         }
-      }
-    }
-    return 1;
+
+        if (ctx && local > 0.02 && local < 0.94) {
+          const tailY = wm.y + (b.top / 100) * wm.h + 2;
+          const tailH = Math.max(2, wm.h * 0.16);
+          const tailLen = (1 - e) * Math.min(w * 0.42, 460);
+          const tx = b.dir < 0 ? wm.x + dx - tailLen : wm.x + wm.w + dx;
+          ctx.globalAlpha = (1 - local) * 0.85;
+          ctx.fillStyle = i % 2 === 0 ? P.cyan : P.red;
+          ctx.fillRect(tx, tailY, tailLen, tailH);
+        }
+      });
+    }, finishIntro);
   }
 
-  function runGenerativeGlitch(options) {
-    const onMidSwap = options && options.onMidSwap;
-    const forcedType = options && options.type;
-
+  // Secondary Glitch (#1 TV Tower Shatter): richly procedurally randomized every single time
+  function runTvTowerShatter(onMidSwap) {
     if (reducedMotion) {
       if (onMidSwap) onMidSwap();
       return;
     }
     if (isBusy && !onMidSwap) return;
 
-    clearFxTimers();
-    resetWordmarkLayers();
+    clearFx();
+    resetWordmarkLayers(true);
     isBusy = true;
 
     const { w, h } = syncCanvas();
     const wm = getWordmarkRect();
-    const type = forcedType || chooseArchetype();
 
-    const finish = () => {
-      resetWordmarkLayers();
-      isBusy = false;
-      scheduleIdleGlitch();
-    };
+    // Randomize energy, side bias, reach, and frame rhythm each trigger
+    const dir = pick([-1, 1]);
+    const swapColors = Math.random() < 0.5;
+    const reachScale = rand(0.28, 0.5);
+    const sideBias = rand(-0.22, 0.22); // Occasionally heavier left or right
+    const barCount = randInt(5, 13);
+    const shardCount = randInt(12, 30);
+    const vSpread = rand(55, 115);
+    const showScanlines = Math.random() < 0.7;
 
-    // 1. TV TOWER SHATTER: crimson + cyan + black slabs shooting toward viewport edges + shards
-    if (type === 1) {
-      const drawShatter = (intensity) => {
-        if (!ctx) return;
-        const P = getPalette();
-        clearCanvas();
-        const count = randInt(6, 12);
-        const reach = Math.min(w * 0.48, 520);
-        for (let i = 0; i < count; i++) {
-          const side = Math.random() < 0.5 ? -1 : 1;
-          const y = wm.y + rand(-18, wm.h + 14);
-          const sh = pick([2, 3, 4, 6, 9]);
-          const len = rand(48, reach) * intensity;
-          const startX = side < 0
-            ? wm.x + rand(-10, wm.w * 0.45) - len
-            : wm.x + rand(wm.w * 0.4, wm.w + 8);
-          const col = pick([P.ink, P.red, P.cyan, P.ink]);
-
-          ctx.globalAlpha = col === P.ink ? 0.92 : 0.86;
-          ctx.fillStyle = col;
-          ctx.fillRect(startX, y, len, sh);
-
-          ctx.globalAlpha = 0.78;
-          ctx.fillStyle = col === P.red ? P.cyan : P.red;
-          ctx.fillRect(
-            startX + side * rand(3, 12),
-            y + (sh > 3 ? 1 : 0),
-            len * rand(0.35, 0.8),
-            Math.max(1.5, sh - 2)
-          );
-        }
-
-        const shards = randInt(16, 30);
-        for (let i = 0; i < shards; i++) {
-          const sx = wm.cx + rand(-w * 0.46, w * 0.46) * intensity;
-          const sy = wm.cy + rand(-90, 90);
-          ctx.globalAlpha = rand(0.55, 0.95);
-          ctx.fillStyle = pick([P.red, P.cyan, P.ink]);
-          ctx.fillRect(sx, sy, rand(3, 18), rand(2, 4.5));
-        }
-
-        ctx.globalAlpha = isDarkroom ? 0.07 : 0.045;
-        ctx.fillStyle = P.cyan;
-        for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
-      };
-
-      const dir = pick([-1, 1]);
-      const P1 = getPalette();
-      drawShatter(1);
-      setWordmarkSplit(P1.cyan, -dir * rand(7, 13), 0.78, P1.red, dir * rand(7, 13), 0.78, [
-        { top: randInt(8, 24), bot: randInt(58, 72), dx: dir * randInt(14, 30) },
-        { top: randInt(44, 58), bot: randInt(24, 38), dx: -dir * randInt(12, 26) },
-        { top: randInt(72, 84), bot: randInt(4, 14), dx: dir * randInt(8, 18) }
-      ]);
-
-      laterFx(() => {
-        if (onMidSwap) onMidSwap();
-        const P2 = getPalette();
-        drawShatter(0.62);
-        setWordmarkSplit(P2.cyan, dir * 5, 0.55, P2.red, -dir * 5, 0.55, [
-          { top: randInt(20, 45), bot: randInt(35, 58), dx: -dir * 10 }
-        ]);
-      }, 90);
-
-      laterFx(() => {
-        const P3 = getPalette();
-        drawShatter(0.26);
-        setWordmarkSplit(P3.cyan, -2, 0.3, P3.red, 2, 0.3, []);
-      }, 175);
-
-      laterFx(finish, 240);
-      return;
-    }
-
-    // 2. EDGE-TO-EDGE VHS TAPE TEAR: full-screen horizontal tracking ribbons
-    if (type === 2) {
-      const drawTape = (step) => {
-        if (!ctx) return;
-        const P = getPalette();
-        clearCanvas();
-        const bands = randInt(2, 4);
-        for (let i = 0; i < bands; i++) {
-          const y = i === 0 ? wm.y + rand(4, wm.h - 10) : rand(30, h - 30);
-          const bh = pick([2, 3, 5, 8]);
-          ctx.globalAlpha = step === 1 ? 0.22 : 0.13;
-          ctx.fillStyle = pick([P.cyan, P.red]);
-          ctx.fillRect(0, y, w, bh);
-
-          ctx.globalAlpha = step === 1 ? 0.85 : 0.45;
-          ctx.fillStyle = P.cyan;
-          ctx.fillRect(0, y, rand(w * 0.25, w * 0.7), 1.5);
-          ctx.fillStyle = P.red;
-          ctx.fillRect(rand(w * 0.3, w * 0.75), y + bh - 1.5, w, 1.5);
-
-          for (let k = 0; k < 6; k++) {
-            ctx.globalAlpha = 0.72;
-            ctx.fillStyle = P.ink;
-            ctx.fillRect(rand(0, w - 50), y + rand(0, Math.max(0.5, bh - 2)), rand(14, 90), Math.min(2.5, bh));
-          }
-        }
-      };
-
-      const d = pick([-1, 1]);
-      const P1 = getPalette();
-      drawTape(1);
-      setWordmarkSplit(P1.cyan, d * 9, 0.68, P1.red, -d * 8, 0.62, [
-        { top: randInt(12, 30), bot: randInt(56, 72), dx: d * 24 },
-        { top: randInt(58, 74), bot: randInt(10, 24), dx: -d * 20 }
-      ]);
-
-      laterFx(() => {
-        if (onMidSwap) onMidSwap();
-        const P2 = getPalette();
-        drawTape(2);
-        setWordmarkSplit(P2.cyan, -d * 4, 0.4, P2.red, d * 4, 0.4, [
-          { top: randInt(32, 48), bot: randInt(36, 52), dx: -d * 10 }
-        ]);
-      }, 95);
-
-      laterFx(finish, 225);
-      return;
-    }
-
-    // 3. PIXEL-SORT WIND: horizontal chromatic ink trails blowing to the screen edge
-    if (type === 3) {
-      const windDir = pick([-1, 1]);
-      const drawWind = (prog) => {
-        if (!ctx) return;
-        const P = getPalette();
-        clearCanvas();
-        const lines = randInt(14, 24);
-        for (let i = 0; i < lines; i++) {
-          const y = wm.y + rand(2, wm.h - 2);
-          const lh = rand(1.5, 4.5);
-          const len = rand(w * 0.18, w * 0.56) * prog;
-          const x0 = windDir > 0
-            ? wm.x + rand(wm.w * 0.15, wm.w)
-            : wm.x + rand(0, wm.w * 0.85);
-          const x1 = x0 + windDir * len;
-          const grad = ctx.createLinearGradient(x0, y, x1, y);
-          const midColor = pick([P.red, P.cyan]);
-          grad.addColorStop(0, P.ink);
-          grad.addColorStop(0.28, midColor);
-          grad.addColorStop(0.7, midColor === P.red ? P.cyan : P.red);
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.globalAlpha = rand(0.5, 0.92);
-          ctx.fillStyle = grad;
-          ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), lh);
-        }
-      };
-
-      const P1 = getPalette();
-      drawWind(1);
-      setWordmarkSplit(P1.cyan, windDir * 10, 0.65, P1.red, windDir * 18, 0.55, [
-        { top: randInt(15, 40), bot: randInt(40, 65), dx: windDir * 22 }
-      ]);
-
-      laterFx(() => {
-        if (onMidSwap) onMidSwap();
-        const P2 = getPalette();
-        drawWind(0.55);
-        setWordmarkSplit(P2.cyan, windDir * 5, 0.4, P2.red, windDir * 9, 0.35, []);
-      }, 95);
-
-      laterFx(() => drawWind(0.2), 175);
-      laterFx(finish, 245);
-      return;
-    }
-
-    // 6. DATAMOSH MACROBLOCKS: geometric H.264 error blocks scattered across viewport
-    if (type === 6) {
-      const drawBlocks = (n) => {
-        if (!ctx) return;
-        const P = getPalette();
-        clearCanvas();
-        for (let i = 0; i < n; i++) {
-          const bw = pick([28, 48, 76, 120, 170]);
-          const bh = pick([10, 18, 28, 42]);
-          const bx = rand(16, Math.max(20, w - bw - 16));
-          const by = rand(20, Math.max(24, h - bh - 20));
-          const col = pick([P.cyan, P.red, P.ink, P.blue]);
-          ctx.globalAlpha = col === P.ink ? 0.88 : 0.76;
-          ctx.fillStyle = col;
-          ctx.fillRect(bx, by, bw, bh);
-          ctx.globalAlpha = 0.85;
-          ctx.fillStyle = P.clear;
-          ctx.fillRect(bx + 5, by + bh * 0.45, bw * rand(0.3, 0.75), 3);
-        }
-      };
-
-      const P1 = getPalette();
-      drawBlocks(randInt(5, 8));
-      setWordmarkSplit(P1.cyan, rand(-14, 14), 0.7, P1.red, rand(-14, 14), 0.7, [
-        { top: randInt(0, 30), bot: randInt(50, 70), dx: randInt(-30, 30) },
-        { top: randInt(50, 72), bot: randInt(5, 25), dx: randInt(-28, 28) }
-      ]);
-
-      laterFx(() => {
-        if (onMidSwap) onMidSwap();
-        const P2 = getPalette();
-        drawBlocks(randInt(2, 4));
-        setWordmarkSplit(P2.cyan, -4, 0.4, P2.red, 4, 0.4, []);
-      }, 100);
-
-      laterFx(finish, 210);
-      return;
-    }
-
-    // 9. BRUTALIST COLOR RIBBON: rare jackpot full-screen chromatic slash
-    const P1 = getPalette();
-    const col1 = pick([P1.red, P1.cyan]);
-    const col2 = col1 === P1.red ? P1.cyan : P1.red;
-    const y1 = wm.y + rand(2, wm.h - 14);
-    const h1 = rand(10, 26);
-    const y2 = rand(24, h - 28);
-
-    const drawRibbon = (phase) => {
+    const drawShatter = (intensity) => {
       if (!ctx) return;
       const P = getPalette();
       clearCanvas();
-      if (phase === 1) {
-        ctx.globalAlpha = 0.88;
-        ctx.fillStyle = col1;
-        ctx.fillRect(0, y1, w, h1);
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = P.ink;
-        ctx.fillRect(rand(0, w * 0.4), y1 + h1, rand(w * 0.3, w * 0.6), 4);
-        ctx.globalAlpha = 0.75;
-        ctx.fillStyle = col2;
-        ctx.fillRect(0, y2, w, 3);
-      } else {
-        ctx.globalAlpha = 0.45;
-        ctx.fillStyle = col2;
-        ctx.fillRect(0, y1 + 4, w, h1 * 0.4);
+      const maxReach = Math.min(w * reachScale, 560);
+      const nBars = Math.max(2, Math.round(barCount * intensity));
+
+      for (let i = 0; i < nBars; i++) {
+        const side = Math.random() < 0.5 + sideBias ? -1 : 1;
+        const y = wm.y + rand(-22, wm.h + 18);
+        const sh = pick([1.5, 2, 3, 4, 6, 8, 10]);
+        const len = rand(36, maxReach) * intensity;
+        const startX = side < 0
+          ? wm.x + rand(-12, wm.w * 0.5) - len
+          : wm.x + rand(wm.w * 0.35, wm.w + 10);
+        const col = pick([P.ink, P.red, P.cyan, P.ink]);
+
+        ctx.globalAlpha = col === P.ink ? rand(0.84, 0.96) : rand(0.76, 0.92);
+        ctx.fillStyle = col;
+        ctx.fillRect(startX, y, len, sh);
+
+        // Opposite chromatic shadow strip on bar edge
+        ctx.globalAlpha = rand(0.62, 0.86);
+        ctx.fillStyle = col === P.red ? P.cyan : P.red;
+        ctx.fillRect(
+          startX + side * rand(3, 14),
+          y + (sh > 3 ? rand(0.5, 1.5) : 0),
+          len * rand(0.3, 0.85),
+          Math.max(1.5, sh - 2)
+        );
+      }
+
+      const nShards = Math.round(shardCount * intensity);
+      for (let i = 0; i < nShards; i++) {
+        const sx = wm.cx + rand(-w * 0.46, w * 0.46) * intensity;
+        const sy = wm.cy + rand(-vSpread, vSpread);
+        ctx.globalAlpha = rand(0.45, 0.95);
+        ctx.fillStyle = pick([P.red, P.cyan, P.ink]);
+        ctx.fillRect(sx, sy, rand(2.5, 18), rand(1.8, 4.5));
+      }
+
+      if (showScanlines) {
+        ctx.globalAlpha = (isDarkroom ? 0.075 : 0.045) * intensity;
+        ctx.fillStyle = swapColors ? P.red : P.cyan;
+        for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
       }
     };
 
-    drawRibbon(1);
-    setWordmarkSplit(col1, -14, 0.75, col2, 14, 0.75, [
-      { top: randInt(20, 48), bot: randInt(28, 52), dx: pick([-28, 28]) }
+    const P1 = getPalette();
+    const c1 = swapColors ? P1.red : P1.cyan;
+    const c2 = swapColors ? P1.cyan : P1.red;
+    const abSplit = rand(6, 14);
+
+    // Frame 1: main procedural TV Tower shatter
+    drawShatter(1);
+    setWordmarkSplit(c1, -dir * abSplit, rand(0.68, 0.84), c2, dir * abSplit, rand(0.68, 0.84), [
+      { top: randInt(6, 22), bot: randInt(58, 74), dx: dir * randInt(12, 30) },
+      { top: randInt(40, 58), bot: randInt(22, 40), dx: -dir * randInt(10, 28) },
+      { top: randInt(72, 84), bot: randInt(2, 14), dx: dir * randInt(6, 20) }
     ]);
 
+    const tFrame2 = randInt(78, 102);
+    const tFrame3 = tFrame2 + randInt(72, 95);
+    const tEnd = tFrame3 + randInt(55, 78);
+
+    // Frame 2: counter-recoil (+ optional Darkroom theme flip right inside the flash)
     laterFx(() => {
       if (onMidSwap) onMidSwap();
-      drawRibbon(2);
-      setWordmarkSplit(col1, 5, 0.35, col2, -5, 0.35, []);
-    }, 105);
+      const P2 = getPalette();
+      const k1 = swapColors ? P2.red : P2.cyan;
+      const k2 = swapColors ? P2.cyan : P2.red;
+      drawShatter(rand(0.5, 0.68));
+      setWordmarkSplit(k1, dir * rand(4, 7), 0.52, k2, -dir * rand(4, 7), 0.52, [
+        { top: randInt(18, 46), bot: randInt(34, 58), dx: -dir * randInt(7, 13) }
+      ]);
+    }, tFrame2);
 
-    laterFx(finish, 205);
+    // Frame 3: micro settle
+    laterFx(() => {
+      const P3 = getPalette();
+      const k1 = swapColors ? P3.red : P3.cyan;
+      const k2 = swapColors ? P3.cyan : P3.red;
+      drawShatter(0.24);
+      setWordmarkSplit(k1, -dir * 2, 0.28, k2, dir * 2, 0.28, []);
+    }, tFrame3);
+
+    laterFx(() => {
+      resetWordmarkLayers(true);
+      isBusy = false;
+      scheduleIdleGlitch();
+    }, tEnd);
   }
 
-  // Click / keyboard toggle on nikbelikov -> Darkroom CRT via TV Tower / Tape polarity glitch
+  // Click / keyboard toggle on nikbelikov -> Darkroom CRT via TV Tower Shatter
   function toggleDarkroom() {
-    runGenerativeGlitch({
-      type: pick([1, 2]),
-      onMidSwap: () => {
-        isDarkroom = !isDarkroom;
-        root.classList.toggle('darkroom', isDarkroom);
-        wordmark.setAttribute('aria-pressed', String(isDarkroom));
-        if (themeMeta) {
-          themeMeta.setAttribute('content', isDarkroom ? '#111618' : '#ffffff');
-        }
-        try {
-          localStorage.setItem('theme', isDarkroom ? 'darkroom' : 'light');
-        } catch (e) {}
-        announce(isDarkroom ? 'Darkroom theme enabled' : 'Light theme enabled');
+    runTvTowerShatter(() => {
+      isDarkroom = !isDarkroom;
+      root.classList.toggle('darkroom', isDarkroom);
+      wordmark.setAttribute('aria-pressed', String(isDarkroom));
+      if (themeMeta) {
+        themeMeta.setAttribute('content', isDarkroom ? '#111618' : '#ffffff');
       }
+      try {
+        localStorage.setItem('theme', isDarkroom ? 'darkroom' : 'light');
+      } catch (e) {}
+      announce(isDarkroom ? 'Darkroom theme enabled' : 'Light theme enabled');
     });
   }
 
@@ -744,8 +621,8 @@
     }, 1750);
   });
 
-  // Launch VHS intro once fonts/DOM are ready
-  const start = () => runVhsIntro();
+  // Launch randomized intro once fonts/DOM are ready
+  const start = () => runIntro();
   if (document.fonts && document.fonts.ready) {
     Promise.race([
       document.fonts.ready,
