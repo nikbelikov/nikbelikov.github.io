@@ -40,8 +40,11 @@
   const coreIcons = document.getElementById('core-icons');
   const wingRight = document.getElementById('wing-right');
   const btnWechat = document.getElementById('btn-wechat');
+  const btnTg = document.getElementById('btn-tg');
   const btnMail = document.getElementById('btn-mail');
+  const btnLi = document.getElementById('btn-li');
   const liveStatus = document.getElementById('live-status');
+  const introIconBtns = [btnWechat, btnTg, btnMail, btnLi].filter(Boolean);
 
   const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -97,6 +100,7 @@
   const randInt = (min, max) => Math.floor(rand(min, max + 1));
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
   function announce(msg) {
     if (!liveStatus) return;
@@ -129,6 +133,24 @@
     ctx.restore();
   }
 
+  function cleanupIconIntro() {
+    if (!contactZone) return;
+    if (contactZone.classList.contains('is-icon-intro')) {
+      clearCanvas();
+    }
+    contactZone.querySelectorAll('.ic-ghost').forEach((el) => el.remove());
+    contactZone.classList.remove('is-icon-intro');
+    contactZone.style.opacity = '';
+    introIconBtns.forEach((btn) => {
+      btn.style.opacity = '';
+      btn.style.transform = '';
+      const svg = btn.querySelector('.ic-svg');
+      if (svg) {
+        svg.style.opacity = '';
+      }
+    });
+  }
+
   function clearFx() {
     fxTimers.forEach(clearTimeout);
     fxTimers = [];
@@ -136,6 +158,7 @@
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    cleanupIconIntro();
     isBusy = false;
   }
 
@@ -258,6 +281,148 @@
     }, delay);
   }
 
+  // Icon Intro: Signal Lock — stereo tracking slip + chromatic convergence + canvas lock-tick
+  function runIconSignalLock(onDone) {
+    if (!contactZone || !btnTg || !btnMail) {
+      if (onDone) onDone();
+      return;
+    }
+
+    syncCanvas();
+    const P = getPalette();
+    const restOpacity = window.matchMedia('(prefers-contrast: more)').matches
+      ? 1
+      : (isDarkroom ? 0.38 : 0.42);
+    const showAllFour = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+
+    const specs = showAllFour
+      ? [
+          { btn: btnTg, dir: -1, delay: 0 },
+          { btn: btnMail, dir: 1, delay: 80 },
+          { btn: btnWechat, dir: -1, delay: 145 },
+          { btn: btnLi, dir: 1, delay: 205 }
+        ]
+      : [
+          { btn: btnTg, dir: -1, delay: 0 },
+          { btn: btnMail, dir: 1, delay: 95 }
+        ];
+
+    contactZone.classList.add('is-icon-intro');
+    specs.forEach((s) => {
+      if (s.btn) s.btn.style.opacity = '0';
+    });
+    contactZone.style.opacity = '';
+
+    const items = specs
+      .filter((s) => s.btn)
+      .map((s) => {
+        const baseSvg = s.btn.querySelector('.ic-svg');
+        const makeGhost = (cls, color) => {
+          const wrap = document.createElement('span');
+          wrap.className = `ic-ghost ${cls}`;
+          wrap.setAttribute('aria-hidden', 'true');
+          if (color) wrap.style.color = color;
+          wrap.style.opacity = '0';
+          const cloned = baseSvg.cloneNode(true);
+          cloned.removeAttribute('id');
+          wrap.appendChild(cloned);
+          s.btn.appendChild(wrap);
+          return wrap;
+        };
+        const r = s.btn.getBoundingClientRect();
+        return {
+          btn: s.btn,
+          dir: s.dir,
+          delay: s.delay,
+          baseSvg,
+          gA: makeGhost('ic-ghost-tint', P.cyan),
+          gB: makeGhost('ic-ghost-tint', P.red),
+          gS: makeGhost('ic-ghost-slice', ''),
+          cx: r.left + r.width / 2,
+          cy: r.top + r.height / 2
+        };
+      });
+
+    const itemDur = 300;
+    const maxDelay = items.reduce((m, it) => Math.max(m, it.delay), 0);
+    const totalDur = maxDelay + itemDur;
+
+    animate(totalDur, (globalP) => {
+      const elapsed = globalP * totalDur;
+      if (ctx) clearCanvas();
+
+      items.forEach((it, idx) => {
+        const local = (elapsed - it.delay) / itemDur;
+        if (local <= 0) {
+          it.btn.style.opacity = '0';
+          return;
+        }
+        const p = Math.min(1, local);
+        const e = easeOutExpo(p);
+        const inv = 1 - e;
+
+        const dx = it.dir * inv * 11;
+        it.btn.style.opacity = '1';
+        it.btn.style.transform = `translateX(${dx.toFixed(2)}px)`;
+
+        // Phosphor lock-in peak cooling smoothly into resting contrast
+        const peak = Math.max(0.88, restOpacity);
+        let op;
+        if (p < 0.28) {
+          op = (p / 0.28) * peak;
+        } else {
+          const cool = easeOutCubic((p - 0.28) / 0.72);
+          op = peak - (peak - restOpacity) * cool;
+        }
+        it.baseSvg.style.opacity = String(op.toFixed(3));
+
+        // Micro-slice shutter snap
+        if (p < 0.42) {
+          const sp = 1 - p / 0.42;
+          it.gS.style.opacity = String((sp * 0.92).toFixed(3));
+          it.gS.style.clipPath = idx % 2 === 0 ? 'inset(34% 0 38% 0)' : 'inset(38% 0 34% 0)';
+          it.gS.style.transform = `translateX(${(-it.dir * sp * 7).toFixed(2)}px)`;
+        } else {
+          it.gS.style.opacity = '0';
+        }
+
+        // Chromatic RGB ghosts converging onto the glyph
+        const chromaAlpha = Math.max(0, 1 - p * 1.25) * (isDarkroom ? 0.82 : 0.74);
+        const chromaShift = inv * 8.5;
+        it.gA.style.opacity = String(chromaAlpha.toFixed(3));
+        it.gA.style.transform = `translateX(${(-chromaShift).toFixed(2)}px)`;
+        it.gB.style.opacity = String(chromaAlpha.toFixed(3));
+        it.gB.style.transform = `translateX(${(chromaShift).toFixed(2)}px)`;
+
+        // Razor-thin canvas horizontal lock-tick through icon centerline
+        if (ctx && p < 0.48) {
+          const tp = p / 0.48;
+          const tickInv = 1 - easeOutExpo(tp);
+          const lineLen = (26 + 34 * tickInv) * (1 - tp * 0.55);
+          const cx = it.cx + dx;
+          const cy = it.cy + (idx % 2 === 0 ? -1 : 1);
+
+          ctx.globalAlpha = (1 - tp) * 0.82;
+          ctx.fillStyle = idx % 2 === 0 ? P.cyan : P.red;
+          ctx.fillRect(cx - lineLen / 2, cy - 0.75, lineLen, 1.5);
+
+          ctx.globalAlpha = (1 - tp) * 0.65;
+          ctx.fillStyle = idx % 2 === 0 ? P.red : P.cyan;
+          ctx.fillRect(cx - lineLen * 0.35 + it.dir * 6 * tickInv, cy + 1.5, lineLen * 0.6, 1);
+
+          ctx.globalAlpha = (1 - tp) * 0.7;
+          ctx.fillStyle = P.ink;
+          ctx.fillRect(cx + it.dir * (18 + 18 * tickInv), cy - 5, 3, 1.5);
+          ctx.fillRect(cx - it.dir * (15 + 12 * tickInv), cy + 5, 2.5, 1.5);
+        }
+      });
+    }, () => {
+      clearCanvas();
+      cleanupIconIntro();
+      if (onDone) onDone();
+    });
+  }
+
   // Intro: randomly picks between #4 Pixel-Sort Materialize and #10 Kinetic 5-Slice Cascade
   function runIntro() {
     if (reducedMotion) {
@@ -271,6 +436,7 @@
     isBusy = true;
 
     root.classList.remove('is-loading');
+    contactZone.classList.add('is-icon-intro');
     contactZone.style.opacity = '0';
 
     const { w } = syncCanvas();
@@ -279,9 +445,12 @@
 
     const finishIntro = () => {
       resetWordmarkLayers(true);
-      contactZone.style.opacity = '';
-      isBusy = false;
-      scheduleIdleGlitch(true);
+      laterFx(() => {
+        runIconSignalLock(() => {
+          isBusy = false;
+          scheduleIdleGlitch(true);
+        });
+      }, 55);
     };
 
     if (Math.random() < 0.5) {
@@ -792,6 +961,10 @@
 
   btnWechat.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (contactZone.classList.contains('is-icon-intro')) {
+      clearFx();
+      scheduleIdleGlitch(false);
+    }
     setQrOpen(!isQrOpen);
   });
 
@@ -853,6 +1026,10 @@
   btnMail.addEventListener('click', async (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
+    if (contactZone.classList.contains('is-icon-intro')) {
+      clearFx();
+      scheduleIdleGlitch(false);
+    }
 
     const copied = await copyText(EMAIL);
     if (!copied) {

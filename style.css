@@ -474,12 +474,44 @@ html.darkroom .qr-stage {
   transform: translate(-12px, -50%) scale(0.88);
 }
 
-.contact-zone:hover .wing,
-.contact-zone:focus-within .wing,
+.contact-zone:not(.is-icon-intro):hover .wing,
+.contact-zone:not(.is-icon-intro):focus-within .wing,
 .contact-zone.is-pinned .wing {
   opacity: 1;
   pointer-events: auto;
   transform: translate(0, -50%) scale(1);
+}
+
+/* Signal Lock icon intro (temporary GPU-composited ghosts, removed on settle) */
+.contact-zone.is-icon-intro,
+.contact-zone.is-icon-intro .wing,
+.contact-zone.is-icon-intro .ic-btn,
+.contact-zone.is-icon-intro .ic-svg {
+  transition: none;
+}
+
+.ic-ghost {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity, clip-path;
+}
+
+.ic-ghost-tint {
+  mix-blend-mode: var(--ab-blend);
+  z-index: 4;
+}
+
+.ic-ghost-slice {
+  z-index: 3;
+}
+
+.contact-zone .ic-btn .ic-ghost .ic-svg {
+  opacity: 1;
+  transition: none;
 }
 
 /* Icon Buttons & Optical Calibration */
@@ -718,7 +750,8 @@ html.darkroom .qr-stage {
   .fx-canvas,
   .crt-scanlines,
   .crt-grain,
-  .wm-clone {
+  .wm-clone,
+  .ic-ghost {
     display: none;
   }
 
