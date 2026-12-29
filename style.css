@@ -474,8 +474,8 @@ html.darkroom .qr-stage {
   transform: translate(-12px, -50%) scale(0.88);
 }
 
-.contact-zone:not(.is-icon-intro):hover .wing,
-.contact-zone:not(.is-icon-intro):focus-within .wing,
+.contact-zone:hover .wing,
+.contact-zone:focus-within .wing,
 .contact-zone.is-pinned .wing {
   opacity: 1;
   pointer-events: auto;
@@ -488,6 +488,13 @@ html.darkroom .qr-stage {
 .contact-zone.is-icon-intro .ic-btn,
 .contact-zone.is-icon-intro .ic-svg {
   transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .contact-zone.is-icon-intro .wing {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .ic-ghost {
