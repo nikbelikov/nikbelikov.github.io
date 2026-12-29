@@ -4,20 +4,32 @@ import { transform } from 'esbuild';
 import minifyHtml from '@minify-html/node';
 
 const DIST = 'dist';
-const STATIC_FILES = ['CNAME', 'favicon.png', 'robots.txt', 'sitemap.xml', 'sounds'];
+const FONT_FILE = 'fonts/averia-serif-libre-700.woff2';
+const STATIC_FILES = [
+  'CNAME',
+  'favicon.svg',
+  'favicon.png',
+  'apple-touch-icon.png',
+  'og-image.png',
+  'robots.txt',
+  'sitemap.xml',
+  'sounds'
+];
 
 async function build() {
   await rm(DIST, { recursive: true, force: true });
   await mkdir(DIST, { recursive: true });
 
-  const [rawHtml, rawReset, rawStyle, rawJs] = await Promise.all([
+  const [rawHtml, rawReset, rawStyle, rawJs, rawFont] = await Promise.all([
     readFile('index.html', 'utf8'),
     readFile('reset.css', 'utf8'),
     readFile('style.css', 'utf8'),
-    readFile('main.js', 'utf8')
+    readFile('main.js', 'utf8'),
+    readFile(FONT_FILE)
   ]);
 
-  const rawTotalBytes = Buffer.byteLength(rawHtml + rawReset + rawStyle + rawJs);
+  const rawTotalBytes = Buffer.byteLength(rawHtml + rawReset + rawStyle + rawJs) + rawFont.length;
+  const fontDataUri = `data:font/woff2;base64,${rawFont.toString('base64')}`;
 
   // 1. Combine & minify CSS (strips all comments, optimizes values & whitespace)
   const cssResult = await transform(`${rawReset}\n${rawStyle}`, {
@@ -26,6 +38,9 @@ async function build() {
     legalComments: 'none',
     target: ['chrome100', 'safari15', 'firefox100']
   });
+  const inlinedCss = cssResult.code
+    .trim()
+    .replace(/url\(["']?fonts\/averia-serif-libre-700\.woff2["']?\)/g, () => `url(${fontDataUri})`);
 
   // 2. Minify main.js (strips comments, mangles locals, compacts syntax)
   const jsResult = await transform(rawJs, {
@@ -64,7 +79,7 @@ async function build() {
   html = html.replace(/\s*<link rel="stylesheet" href="reset\.css">\s*/i, '\n');
   html = html.replace(
     /<link rel="stylesheet" href="style\.css">/i,
-    () => `<style>${cssResult.code.trim()}</style>`
+    () => `<style>${inlinedCss}</style>`
   );
   html = html.replace(
     /<script src="main\.js" defer><\/script>/i,
@@ -93,7 +108,7 @@ async function build() {
   const savedPct = (((rawTotalBytes - outBytes) / rawTotalBytes) * 100).toFixed(1);
 
   console.log(`Built ${DIST}/index.html`);
-  console.log(`  Source (HTML+CSS+JS): ${(rawTotalBytes / 1024).toFixed(2)} KB`);
+  console.log(`  Source (HTML+CSS+JS+WOFF2): ${(rawTotalBytes / 1024).toFixed(2)} KB`);
   console.log(`  Minified single-file: ${(outBytes / 1024).toFixed(2)} KB (-${savedPct}%)`);
   console.log(`  Gzip: ${(gzipBytes / 1024).toFixed(2)} KB · Brotli: ${(brotliBytes / 1024).toFixed(2)} KB`);
 }

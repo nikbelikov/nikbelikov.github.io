@@ -1,0 +1,3 @@
+Averia Serif Libre (Bold, 8-glyph subset for "nikbelikov")
+Copyright (c) 2011, Dan Sayers (i@iotic.com), with Reserved Font Name 'Averia' and 'Averia Libre'.
+Licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL).

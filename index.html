@@ -11,21 +11,35 @@
     <meta property="og:url" content="https://nikbelikov.com/">
     <meta property="og:title" content="nikbelikov — Nikolai Belikov, Frontend Infrastructure Engineer">
     <meta property="og:description" content="Personal page of Nikolai Belikov — Frontend Infrastructure Engineer based in Amsterdam.">
-    <link rel="icon" type="image/png" href="/favicon.png">
-    <link rel="apple-touch-icon" href="/favicon.png">
+    <meta property="og:image" content="https://nikbelikov.com/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="nikbelikov — Nikolai Belikov, Frontend Infrastructure Engineer in Amsterdam">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="nikbelikov — Nikolai Belikov, Frontend Infrastructure Engineer">
+    <meta name="twitter:description" content="Personal page of Nikolai Belikov — Frontend Infrastructure Engineer based in Amsterdam.">
+    <meta name="twitter:image" content="https://nikbelikov.com/og-image.png">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ffffff">
     <title>nikbelikov — Nikolai Belikov</title>
 
     <script>
         (function () {
+            var isDark = false;
             try {
-                if (localStorage.getItem('theme') === 'darkroom') {
-                    document.documentElement.classList.add('darkroom');
-                    var meta = document.querySelector('meta[name="theme-color"]');
-                    if (meta) meta.setAttribute('content', '#111618');
-                }
-            } catch (e) {}
+                var saved = localStorage.getItem('theme');
+                isDark = saved ? saved === 'darkroom' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            } catch (e) {
+                isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            }
+            if (isDark) {
+                document.documentElement.classList.add('darkroom');
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', '#111618');
+            }
             if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 document.documentElement.classList.add('is-loading');
             }
@@ -33,9 +47,6 @@
     </script>
 
     <link rel="stylesheet" href="reset.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Averia+Serif+Libre:wght@700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <script type="application/ld+json">
     {
@@ -76,20 +87,22 @@
 
     <main>
         <div class="hero" id="hero">
-            <div class="wordmark" id="wordmark" role="button" tabindex="0" aria-label="nikbelikov — toggle Darkroom CRT theme" aria-pressed="false">
-                <div class="wm-layer wm-clone wm-tint" id="layer-a" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <div class="wm-layer wm-clone wm-tint" id="layer-b" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <div class="wm-layer wm-clone wm-slice" id="layer-s1" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <div class="wm-layer wm-clone wm-slice" id="layer-s2" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <div class="wm-layer wm-clone wm-slice" id="layer-s3" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <div class="wm-layer wm-clone wm-slice" id="layer-s4" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <div class="wm-layer wm-clone wm-slice" id="layer-s5" aria-hidden="true">nik<span class="highlight">belikov</span></div>
-                <h1 class="wm-layer wm-real" id="wm-main">nik<span class="highlight">belikov</span></h1>
-            </div>
+            <h1 class="wordmark-heading">
+                <button type="button" class="wordmark" id="wordmark" aria-label="nikbelikov — toggle Darkroom CRT theme" aria-pressed="false">
+                    <span class="wm-layer wm-clone wm-tint" id="layer-a" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-clone wm-tint" id="layer-b" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-clone wm-slice" id="layer-s1" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-clone wm-slice" id="layer-s2" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-clone wm-slice" id="layer-s3" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-clone wm-slice" id="layer-s4" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-clone wm-slice" id="layer-s5" aria-hidden="true">nik<span class="highlight">belikov</span></span>
+                    <span class="wm-layer wm-real" id="wm-main">nik<span class="highlight">belikov</span></span>
+                </button>
+            </h1>
 
             <p class="sr-only">Hi! My name is Nikolai Belikov, a Frontend Infrastructure Engineer based in Amsterdam. You can reach me on Telegram, Email, WeChat, or LinkedIn using the links below.</p>
 
-            <div class="qr-pocket" id="qr-pocket" aria-hidden="true">
+            <div class="qr-pocket" id="qr-pocket" aria-hidden="true" inert>
                 <div class="qr-pocket-inner">
                     <div class="qr-stage" id="qr-stage">
                         <div class="qr-base" id="qr-base"></div>
@@ -121,8 +134,8 @@
                         </button>
                     </div>
 
-                    <div class="core-icons">
-                        <a class="ic-btn tg-btn" href="https://t.me/nikbelikov" target="_blank" rel="noopener noreferrer" aria-label="Chat with Nikolai on Telegram (opens in a new tab)">
+                    <div class="core-icons" id="core-icons">
+                        <a class="ic-btn tg-btn" id="btn-tg" href="https://t.me/nikbelikov" target="_blank" rel="noopener noreferrer" aria-label="Chat with Nikolai on Telegram (opens in a new tab)">
                             <svg class="ic-svg ic-tg" aria-hidden="true" viewBox="0.8121337890625 0.30029284954071045 17.375795364379883 14.399542808532715" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
                                 <path fill-rule="evenodd" clip-rule="evenodd" d="M2.00611 6.49944C6.67043 4.46712 9.78083 3.1276 11.337 2.48024C15.7805 0.632238 16.7037 0.310958 17.3053 0.300398C17.4378 0.298158 17.7335 0.330798 17.9255 0.486318C18.0874 0.617518 18.1319 0.795118 18.1533 0.919598C18.1748 1.04408 18.2013 1.32792 18.1802 1.54936C17.9396 4.07928 16.8976 10.2188 16.3674 13.0524C16.1431 14.2514 15.7015 14.6534 15.274 14.6927C14.3447 14.7782 13.6394 14.0786 12.7392 13.4889C11.3309 12.5657 10.5354 11.9913 9.16867 11.0905C7.58883 10.0495 8.61315 9.47736 9.51331 8.54232C9.74883 8.29752 13.8429 4.574 13.922 4.23608C13.9319 4.19384 13.9412 4.0364 13.8474 3.9532C13.7536 3.87 13.6157 3.89848 13.5162 3.9212C13.3751 3.9532 11.1255 5.44024 6.76739 8.382C6.12899 8.8204 5.55043 9.03416 5.03235 9.02296C4.46115 9.01048 3.36227 8.70008 2.54531 8.43448C1.54339 8.10872 0.746914 7.93656 0.816354 7.38328C0.852514 7.09528 1.24931 6.80056 2.00675 6.49944H2.00611Z"/>
                             </svg>
@@ -142,13 +155,15 @@
                         </a>
                     </div>
 
-                    <div class="wing wing-right">
-                        <a class="ic-btn li-btn" href="https://www.linkedin.com/in/nikbelikov" target="_blank" rel="noopener noreferrer" aria-label="Nikolai Belikov on LinkedIn (opens in a new tab)">
+                    <div class="wing wing-right" id="wing-right">
+                        <a class="ic-btn li-btn" id="btn-li" href="https://www.linkedin.com/in/nikbelikov" target="_blank" rel="noopener noreferrer" aria-label="Nikolai Belikov on LinkedIn (opens in a new tab)">
                             <svg class="ic-svg ic-li" aria-hidden="true" viewBox="0 1 24 22" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M4.98 3.5C4.98 4.88 3.87 6 2.5 6S0 4.88 0 3.5 1.12 1 2.5 1s2.48 1.12 2.48 2.5zM.5 8.5h4V23h-4V8.5zm7.5 0h3.8v2h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V23h-4v-7.4c0-1.76-.03-4.03-2.46-4.03-2.46 0-2.84 1.92-2.84 3.9V23h-4V8.5z"/>
                             </svg>
                         </a>
                     </div>
+
+                    <span class="copy-hint" id="mail-hint" aria-hidden="true">nikbelikov@me.com</span>
                 </div>
             </nav>
         </div>

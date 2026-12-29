@@ -1,4 +1,14 @@
+@font-face {
+  font-family: "Averia Serif Libre";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/averia-serif-libre-700.woff2") format("woff2");
+  unicode-range: U+20, U+62, U+65, U+69, U+6B-6C, U+6E-6F, U+76;
+}
+
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --fg: #000000;
   --inv-fg: #ffffff;
@@ -13,6 +23,7 @@
 }
 
 html.darkroom {
+  color-scheme: dark;
   --bg: #111618;
   --fg: #e8ecea;
   --inv-fg: #141a1c;
@@ -146,11 +157,22 @@ html.is-loading .contact-zone {
 }
 
 /* Wordmark & VHS Layers */
+.wordmark-heading {
+  margin: 0;
+  font-size: clamp(36px, 12vw, 50px);
+  font-weight: 700;
+  line-height: normal;
+}
+
 .wordmark {
   position: relative;
   display: inline-block;
-  font-size: clamp(36px, 12vw, 50px);
-  line-height: normal;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -163,6 +185,7 @@ html.is-loading .contact-zone {
 }
 
 .wm-layer {
+  display: block;
   font-size: inherit;
   font-weight: 700;
   line-height: inherit;
@@ -172,7 +195,6 @@ html.is-loading .contact-zone {
 .wm-real {
   position: relative;
   z-index: 2;
-  will-change: transform, opacity;
 }
 
 html.darkroom .wm-real {
@@ -189,6 +211,13 @@ html.darkroom .wm-real {
   pointer-events: none;
   opacity: 0;
   z-index: 4;
+}
+
+.wordmark.is-glitching .wm-real {
+  will-change: transform, opacity;
+}
+
+.wordmark.is-glitching .wm-clone {
   will-change: transform, clip-path, opacity;
 }
 
@@ -288,6 +317,10 @@ html.darkroom .qr-stage {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.qr-stage.is-animating .qr-base,
+.qr-stage.is-animating .qr-vhs {
   will-change: transform, clip-path, opacity;
 }
 
@@ -625,6 +658,28 @@ html.darkroom .qr-stage {
 
 .mail-btn.is-copied .check-path {
   stroke-dashoffset: 0;
+}
+
+/* Subtle inline Email copy feedback (matches WeChat ID mono style, zero layout shift) */
+.copy-hint {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translate(-50%, -4px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--fg);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.contact-zone.mail-copied:not(.qr-active) .copy-hint {
+  opacity: 0.72;
+  transform: translate(-50%, 0);
 }
 
 /* Touch devices (no hover / coarse pointer): show all 4 icons calmly in one balanced row */

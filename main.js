@@ -29,6 +29,7 @@
   const cloneLayers = [layerA, layerB, ...sliceLayers];
 
   const qrPocket = document.getElementById('qr-pocket');
+  const qrStage = document.getElementById('qr-stage');
   const qrBase = document.getElementById('qr-base');
   const qrSlices = [1, 2, 3, 4].map((n) => document.getElementById(`qr-s${n}`));
   const qrA = document.getElementById('qr-a');
@@ -36,9 +37,15 @@
   const qrIdBtn = document.getElementById('qr-id');
 
   const contactZone = document.getElementById('contact-zone');
+  const coreIcons = document.getElementById('core-icons');
+  const wingRight = document.getElementById('wing-right');
   const btnWechat = document.getElementById('btn-wechat');
+  const btnTg = document.getElementById('btn-tg');
   const btnMail = document.getElementById('btn-mail');
+  const btnLi = document.getElementById('btn-li');
   const liveStatus = document.getElementById('live-status');
+
+  const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
 
   let fxTimers = [];
   let qrTimers = [];
@@ -49,10 +56,44 @@
   let isBusy = false;
   let isWmHovered = false;
   let isQrOpen = false;
+  let isQrMounted = false;
   let lastShatterKind = '';
   let isDarkroom = root.classList.contains('darkroom');
 
   wordmark.setAttribute('aria-pressed', String(isDarkroom));
+
+  function hasSavedTheme() {
+    try {
+      return localStorage.getItem('theme') !== null;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function applyTheme(dark, opts = {}) {
+    isDarkroom = dark;
+    root.classList.toggle('darkroom', isDarkroom);
+    wordmark.setAttribute('aria-pressed', String(isDarkroom));
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDarkroom ? '#111618' : '#ffffff');
+    }
+    if (opts.persist) {
+      try {
+        localStorage.setItem('theme', isDarkroom ? 'darkroom' : 'light');
+      } catch (e) {}
+    }
+    if (opts.announce) {
+      announce(isDarkroom ? 'Darkroom theme enabled' : 'Light theme enabled');
+    }
+  }
+
+  if (darkMql && typeof darkMql.addEventListener === 'function') {
+    darkMql.addEventListener('change', (e) => {
+      if (!hasSavedTheme()) {
+        applyTheme(e.matches);
+      }
+    });
+  }
 
   const rand = (min, max) => min + Math.random() * (max - min);
   const randInt = (min, max) => Math.floor(rand(min, max + 1));
@@ -109,7 +150,7 @@
   function animate(duration, onFrame, onDone) {
     const t0 = performance.now();
     function step(now) {
-      const p = Math.min(1, (now - t0) / duration);
+      const p = Math.max(0, Math.min(1, (now - t0) / duration));
       onFrame(p);
       if (p < 1) {
         rafId = requestAnimationFrame(step);
@@ -123,6 +164,7 @@
 
   function resetWordmarkLayers(showMain = true) {
     clearCanvas();
+    wordmark.classList.remove('is-glitching');
     wmMain.style.opacity = showMain ? '1' : '0';
     wmMain.style.transform = 'none';
     cloneLayers.forEach((el) => {
@@ -227,6 +269,7 @@
 
     clearFx();
     resetWordmarkLayers(false);
+    wordmark.classList.add('is-glitching');
     isBusy = true;
 
     root.classList.remove('is-loading');
@@ -349,6 +392,7 @@
 
     clearFx();
     resetWordmarkLayers(true);
+    wordmark.classList.add('is-glitching');
     isBusy = true;
 
     const { w, h } = syncCanvas();
@@ -585,27 +629,12 @@
     runTvTowerShatter({
       kind: 'full',
       onMidSwap: () => {
-        isDarkroom = !isDarkroom;
-        root.classList.toggle('darkroom', isDarkroom);
-        wordmark.setAttribute('aria-pressed', String(isDarkroom));
-        if (themeMeta) {
-          themeMeta.setAttribute('content', isDarkroom ? '#111618' : '#ffffff');
-        }
-        try {
-          localStorage.setItem('theme', isDarkroom ? 'darkroom' : 'light');
-        } catch (e) {}
-        announce(isDarkroom ? 'Darkroom theme enabled' : 'Light theme enabled');
+        applyTheme(!isDarkroom, { persist: true, announce: true });
       }
     });
   }
 
   wordmark.addEventListener('click', toggleDarkroom);
-  wordmark.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggleDarkroom();
-    }
-  });
   wordmark.addEventListener('pointerenter', (e) => {
     if (e.pointerType === 'mouse') isWmHovered = true;
   });
@@ -613,45 +642,61 @@
     if (e.pointerType === 'mouse') isWmHovered = false;
   });
 
-  // Build verified 29x29 VHS Scanline Pills SVG QR (horizontal merged capsules + sharp finders)
-  function buildVhsQrSvg(size, fg, bg) {
+  // Build verified 29x29 VHS Scanline Pills SVG QR as a single compact <path>
+  let cachedQrPath = null;
+  function getQrPathData() {
+    if (cachedQrPath) return cachedQrPath;
     const n = 29;
     const isFinder = (x, y) =>
       (x <= 6 && y <= 6) || (x >= n - 7 && y <= 6) || (x <= 6 && y >= n - 7);
     const bit = (x, y) => ((QR_ROWS[y] >>> (28 - x)) & 1) === 1;
 
-    const finders =
-      '<path fill-rule="evenodd" d="M0,0h7v7h-7z M1,1v5h5v-5z M2,2h3v3h-3z' +
-      ' M22,0h7v7h-7z M23,1v5h5v-5z M24,2h3v3h-3z' +
-      ' M0,22h7v7h-7z M1,23v5h5v-5z M2,24h3v3h-3z"/>';
+    const parts = [
+      'M0,0h7v7h-7zM1,1v5h5v-5zM2,2h3v3h-3z',
+      'M22,0h7v7h-7zM23,1v5h5v-5zM24,2h3v3h-3z',
+      'M0,22h7v7h-7zM1,23v5h5v-5zM2,24h3v3h-3z'
+    ];
 
-    let bars = '';
     for (let y = 0; y < n; y++) {
       let x = 0;
+      const py = (y + 0.12).toFixed(2);
       while (x < n) {
         if (bit(x, y) && !isFinder(x, y)) {
           const x0 = x;
           while (x < n && bit(x, y) && !isFinder(x, y)) x++;
-          bars += `<rect x="${(x0 + 0.08).toFixed(2)}" y="${(y + 0.12).toFixed(2)}" width="${(x - x0 - 0.16).toFixed(2)}" height="0.76" rx="0.38"/>`;
+          const span = (x - x0 - 0.92).toFixed(2);
+          parts.push(`M${(x0 + 0.46).toFixed(2)},${py}h${span}a.38,.38 0 0 1 0,.76h-${span}a.38,.38 0 0 1 0,-.76z`);
         } else {
           x++;
         }
       }
     }
 
+    cachedQrPath = parts.join('');
+    return cachedQrPath;
+  }
+
+  function buildVhsQrSvg(size, fg, bg) {
     return (
       `<svg width="${size}" height="${size}" viewBox="-3 -3 35 35" role="img" aria-label="WeChat QR code for nikbelikov">` +
       `<rect x="-3" y="-3" width="35" height="35" fill="${bg}"/>` +
-      `<g fill="${fg}">${finders}${bars}</g>` +
+      `<path fill="${fg}" fill-rule="evenodd" d="${getQrPathData()}"/>` +
       `</svg>`
     );
   }
 
-  const baseQrMarkup = buildVhsQrSvg(164, 'var(--qr-fg)', 'var(--qr-bg)');
-  qrBase.innerHTML = baseQrMarkup;
-  qrSlices.forEach((el) => { if (el) el.innerHTML = baseQrMarkup; });
-  qrA.innerHTML = buildVhsQrSvg(164, 'var(--ab-a)', 'transparent');
-  qrB.innerHTML = buildVhsQrSvg(164, 'var(--ab-b)', 'transparent');
+  function ensureQrMounted() {
+    if (isQrMounted) return;
+    isQrMounted = true;
+    const baseQrMarkup = buildVhsQrSvg(164, 'var(--qr-fg)', 'var(--qr-bg)');
+    qrBase.innerHTML = baseQrMarkup;
+    qrSlices.forEach((el) => { if (el) el.innerHTML = baseQrMarkup; });
+    qrA.innerHTML = buildVhsQrSvg(164, 'var(--ab-a)', 'transparent');
+    qrB.innerHTML = buildVhsQrSvg(164, 'var(--ab-b)', 'transparent');
+  }
+
+  btnWechat.addEventListener('pointerenter', ensureQrMounted, { once: true });
+  btnWechat.addEventListener('focus', ensureQrMounted, { once: true });
 
   function clearQrFx() {
     qrTimers.forEach(clearTimeout);
@@ -660,6 +705,7 @@
       cancelAnimationFrame(qrRafId);
       qrRafId = null;
     }
+    if (qrStage) qrStage.classList.remove('is-animating');
     qrBase.style.opacity = '1';
     qrBase.style.transform = 'none';
     [...qrSlices, qrA, qrB].forEach((el) => {
@@ -675,6 +721,7 @@
     clearQrFx();
     if (reducedMotion) return;
 
+    if (qrStage) qrStage.classList.add('is-animating');
     qrBase.style.opacity = '0';
     const dir = pick([-1, 1]);
     const bands = [
@@ -687,7 +734,7 @@
     const t0 = performance.now();
     const dur = 460;
     function step(now) {
-      const p = Math.min(1, (now - t0) / dur);
+      const p = Math.max(0, Math.min(1, (now - t0) / dur));
       bands.forEach((b, i) => {
         const el = qrSlices[i];
         if (!el) return;
@@ -716,15 +763,29 @@
   }
 
   function setQrOpen(open) {
+    if (open) ensureQrMounted();
     clearQrFx();
     isQrOpen = open;
     hero.classList.toggle('qr-open', open);
     qrPocket.classList.toggle('is-open', open);
     qrPocket.setAttribute('aria-hidden', String(!open));
+    qrPocket.inert = !open;
     btnWechat.classList.toggle('is-active', open);
     btnWechat.setAttribute('aria-expanded', String(open));
     contactZone.classList.toggle('qr-active', open);
+    if (open) {
+      contactZone.classList.remove('mail-copied');
+    }
     contactZone.classList.toggle('is-pinned', open || btnMail.classList.contains('is-copied'));
+
+    if (coreIcons) {
+      coreIcons.inert = open;
+      coreIcons.setAttribute('aria-hidden', String(open));
+    }
+    if (wingRight) {
+      wingRight.inert = open;
+      wingRight.setAttribute('aria-hidden', String(open));
+    }
 
     if (open) {
       qrTimers.push(setTimeout(playQrReveal, 60));
@@ -801,29 +862,32 @@
     btnMail.classList.remove('is-copied');
     void btnMail.offsetWidth;
     btnMail.classList.add('is-copied');
-    contactZone.classList.add('is-pinned');
-    announce('Email address copied to clipboard');
+    contactZone.classList.add('is-pinned', 'mail-copied');
+    announce(`Copied ${EMAIL} to clipboard`);
 
     mailTimer = setTimeout(() => {
       btnMail.classList.remove('is-copied');
+      contactZone.classList.remove('mail-copied');
       if (!isQrOpen) {
         contactZone.classList.remove('is-pinned');
       }
     }, 1750);
   });
 
-  // Tactile UI sounds (MIT-licensed sprites from joshwcomeau/button-sounds)
-  // Sprite layout: sample i (1..count) -> press at [i, 0.19s], release at [i + 0.2, 0.79s]
-  const SOUNDS = {
-    'hi75-soft': { url: 'sounds/hi75-soft.mp3', count: 7, volume: 0.5, pitch: 0.1 },
-    iidx: { url: 'sounds/iidx.mp3', count: 4, volume: 0.5, pitch: 0.1 }
+  // Tactile UI sound (MIT-licensed hi75-soft sprite from joshwcomeau/button-sounds)
+  // One physical acoustic palette; roles differ only by playbackRate & gain (0 extra bytes)
+  const SOUND = { url: 'sounds/hi75-soft.mp3', count: 7 };
+  const SOUND_PROFILES = {
+    toggle: { pitch: 0.84, jitter: 0.05, volume: 0.56 }, // wordmark Darkroom CRT switch
+    nav: { pitch: 1.0, jitter: 0.06, volume: 0.46 },     // WeChat pocket & external links
+    copy: { pitch: 1.18, jitter: 0.06, volume: 0.48 }    // Email & WeChat ID copy
   };
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   let audioCtx = null;
-  const rawSoundCache = new Map();
-  const decodedSoundCache = new Map();
-  const resolvedSoundCache = new Map();
+  let rawSoundPromise = null;
+  let decodedSoundPromise = null;
+  let resolvedBuffer = null;
   const lastSoundIdx = Object.create(null);
 
   function getAudioCtx() {
@@ -838,25 +902,23 @@
     return audioCtx;
   }
 
-  function fetchSoundBytes(name) {
-    if (!rawSoundCache.has(name)) {
-      const cfg = SOUNDS[name];
-      const p = fetch(cfg.url)
+  function fetchSoundBytes() {
+    if (!rawSoundPromise) {
+      rawSoundPromise = fetch(SOUND.url)
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .catch(() => null)
         .then((buf) => {
-          if (!buf) rawSoundCache.delete(name);
+          if (!buf) rawSoundPromise = null;
           return buf;
         });
-      rawSoundCache.set(name, p);
     }
-    return rawSoundCache.get(name);
+    return rawSoundPromise;
   }
 
-  function loadSoundBuffer(name) {
+  function loadSoundBuffer() {
     if (!AudioCtx) return Promise.resolve(null);
-    if (!decodedSoundCache.has(name)) {
-      const p = fetchSoundBytes(name)
+    if (!decodedSoundPromise) {
+      decodedSoundPromise = fetchSoundBytes()
         .then((buf) => {
           if (!buf) return null;
           const ac = getAudioCtx();
@@ -865,85 +927,84 @@
         })
         .then((decoded) => {
           if (decoded) {
-            resolvedSoundCache.set(name, decoded);
+            resolvedBuffer = decoded;
           } else {
-            decodedSoundCache.delete(name);
+            decodedSoundPromise = null;
           }
           return decoded;
         })
         .catch(() => {
-          decodedSoundCache.delete(name);
+          decodedSoundPromise = null;
           return null;
         });
-      decodedSoundCache.set(name, p);
     }
-    return decodedSoundCache.get(name);
+    return decodedSoundPromise;
   }
 
-  function playDecodedBuffer(ac, buffer, name, variant) {
-    const cfg = SOUNDS[name];
-    const key = `${name}:${variant}`;
-    let idx = randInt(1, cfg.count);
-    if (cfg.count > 1 && idx === lastSoundIdx[key]) {
-      idx = (idx % cfg.count) + 1;
+  function playDecodedBuffer(ac, buffer, variant, profile) {
+    let idx = randInt(1, SOUND.count);
+    if (SOUND.count > 1 && idx === lastSoundIdx[variant]) {
+      idx = (idx % SOUND.count) + 1;
     }
-    lastSoundIdx[key] = idx;
+    lastSoundIdx[variant] = idx;
 
+    const rate = profile.jitter
+      ? profile.pitch * rand(1 - profile.jitter, 1 + profile.jitter)
+      : profile.pitch;
     const offset = variant === 'press' ? idx : idx + 0.2;
-    const rawDuration = variant === 'press' ? 0.19 : 0.79;
+    const rawDuration = variant === 'press' ? 0.15 : 0.6;
     const duration = Math.min(rawDuration, Math.max(0, buffer.duration - offset));
     if (duration <= 0) return;
     try {
       const src = ac.createBufferSource();
       const gain = ac.createGain();
       src.buffer = buffer;
-      src.playbackRate.value = cfg.pitch ? rand(1 - cfg.pitch, 1 + cfg.pitch) : 1;
-      gain.gain.value = cfg.volume;
+      src.playbackRate.value = rate;
+      gain.gain.value = profile.volume;
       src.connect(gain);
       gain.connect(ac.destination);
       src.start(0, offset, duration);
     } catch (e) {}
   }
 
-  function playSound(name, variant) {
-    if (!SOUNDS[name] || !AudioCtx) return;
+  function playSound(variant, role = 'nav') {
+    if (!AudioCtx) return;
+    const profile = SOUND_PROFILES[role] || SOUND_PROFILES.nav;
     const ac = getAudioCtx();
     if (!ac) return;
     if (ac.state !== 'running') {
       ac.resume().catch(() => {});
     }
 
-    const ready = resolvedSoundCache.get(name);
-    if (ready) {
-      playDecodedBuffer(ac, ready, name, variant);
+    if (resolvedBuffer) {
+      playDecodedBuffer(ac, resolvedBuffer, variant, profile);
       return;
     }
 
     const tTrigger = performance.now();
-    loadSoundBuffer(name).then((buffer) => {
+    loadSoundBuffer().then((buffer) => {
       if (!buffer || performance.now() - tTrigger > 260) return;
-      playDecodedBuffer(ac, buffer, name, variant);
+      playDecodedBuffer(ac, buffer, variant, profile);
     });
   }
 
-  function wireSound(el, name, opts = {}) {
+  function wireSound(el, opts = {}) {
     if (!el || !AudioCtx) return;
-    const { allowSpace = true, skipIf } = opts;
+    const { allowSpace = true, role = 'nav' } = opts;
 
-    const prefetch = () => { fetchSoundBytes(name); };
+    const prefetch = () => { fetchSoundBytes(); };
     el.addEventListener('pointerenter', prefetch, { once: true });
     el.addEventListener('focus', prefetch, { once: true });
 
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (skipIf && skipIf(e)) return;
       const pointerId = e.pointerId;
-      playSound(name, 'press');
+      playSound('press', role);
       const onUp = (upEvent) => {
         if (upEvent.pointerId !== pointerId) return;
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
-        playSound(name, 'release');
+        playSound('release', role);
       };
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
@@ -953,14 +1014,13 @@
       if (e.repeat) return;
       const isTriggerKey = e.key === 'Enter' || (allowSpace && e.key === ' ');
       if (!isTriggerKey) return;
-      if (skipIf && skipIf(e)) return;
       const key = e.key;
-      playSound(name, 'press');
+      playSound('press', role);
       const onKeyUp = (upEvent) => {
         if (upEvent && upEvent.key !== key) return;
         window.removeEventListener('keyup', onKeyUp);
         window.removeEventListener('blur', onBlur);
-        playSound(name, 'release');
+        playSound('release', role);
       };
       const onBlur = () => {
         window.removeEventListener('keyup', onKeyUp);
@@ -971,25 +1031,25 @@
     });
   }
 
-  wireSound(wordmark, 'hi75-soft');
-  wireSound(btnMail, 'iidx', {
-    allowSpace: false,
-    skipIf: (e) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
-  });
-  wireSound(qrIdBtn, 'iidx');
+  wireSound(wordmark, { role: 'toggle' });
+  wireSound(btnWechat, { role: 'nav' });
+  wireSound(qrIdBtn, { role: 'copy' });
+  wireSound(btnTg, { role: 'nav', allowSpace: false });
+  wireSound(btnMail, { role: 'copy', allowSpace: false });
+  wireSound(btnLi, { role: 'nav', allowSpace: false });
 
-  // Gently warm up MP3 bytes after intro so first click/tap has minimal latency
-  setTimeout(() => {
-    fetchSoundBytes('hi75-soft');
-    fetchSoundBytes('iidx');
-  }, 1200);
+  // Gently warm up audio bytes after intro unless the user enabled Save-Data
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!conn || !conn.saveData) {
+    setTimeout(fetchSoundBytes, 1200);
+  }
 
   // Launch randomized intro once fonts/DOM are ready
   const start = () => runIntro();
   if (document.fonts && document.fonts.ready) {
     Promise.race([
       document.fonts.ready,
-      new Promise((resolve) => setTimeout(resolve, 400))
+      new Promise((resolve) => setTimeout(resolve, 250))
     ]).then(start);
   } else {
     start();
