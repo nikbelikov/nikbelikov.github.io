@@ -827,6 +827,9 @@
   const lastSoundIdx = Object.create(null);
 
   function getAudioCtx() {
+    if (audioCtx && audioCtx.state === 'closed') {
+      audioCtx = null;
+    }
     if (!audioCtx && AudioCtx) {
       try {
         audioCtx = new AudioCtx();
@@ -887,7 +890,9 @@
     lastSoundIdx[key] = idx;
 
     const offset = variant === 'press' ? idx : idx + 0.2;
-    const duration = variant === 'press' ? 0.19 : 0.79;
+    const rawDuration = variant === 'press' ? 0.19 : 0.79;
+    const duration = Math.min(rawDuration, Math.max(0, buffer.duration - offset));
+    if (duration <= 0) return;
     try {
       const src = ac.createBufferSource();
       const gain = ac.createGain();
@@ -904,7 +909,7 @@
     if (!SOUNDS[name] || !AudioCtx) return;
     const ac = getAudioCtx();
     if (!ac) return;
-    if (ac.state === 'suspended') {
+    if (ac.state !== 'running') {
       ac.resume().catch(() => {});
     }
 
@@ -932,14 +937,16 @@
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (skipIf && skipIf(e)) return;
+      const pointerId = e.pointerId;
       playSound(name, 'press');
-      const onUp = () => {
+      const onUp = (upEvent) => {
+        if (upEvent.pointerId !== pointerId) return;
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
         playSound(name, 'release');
       };
-      window.addEventListener('pointerup', onUp, { once: true });
-      window.addEventListener('pointercancel', onUp, { once: true });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
 
     el.addEventListener('keydown', (e) => {
