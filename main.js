@@ -884,22 +884,57 @@
   };
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const OfflineAudioCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'];
   let audioCtx = null;
   let rawSoundPromise = null;
   let decodedSoundPromise = null;
   let resolvedBuffer = null;
+  let isAudioUnlocked = false;
+  let playSeq = 0;
   const lastSoundIdx = Object.create(null);
 
   function getAudioCtx() {
     if (audioCtx && audioCtx.state === 'closed') {
       audioCtx = null;
+      isAudioUnlocked = false;
     }
     if (!audioCtx && AudioCtx) {
       try {
-        audioCtx = new AudioCtx();
-      } catch (e) {}
+        audioCtx = new AudioCtx({ latencyHint: 'interactive' });
+      } catch (e) {
+        try {
+          audioCtx = new AudioCtx();
+        } catch (e2) {}
+      }
     }
     return audioCtx;
+  }
+
+  function decodeAudioDataCompat(ctx, arrayBuffer) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ok = (decoded) => {
+        if (!settled) {
+          settled = true;
+          resolve(decoded);
+        }
+      };
+      const fail = (err) => {
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      };
+      try {
+        const res = ctx.decodeAudioData(arrayBuffer, ok, fail);
+        if (res && typeof res.then === 'function') {
+          res.then(ok, fail);
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
   }
 
   function fetchSoundBytes() {
@@ -915,15 +950,28 @@
     return rawSoundPromise;
   }
 
-  function loadSoundBuffer() {
+  function loadSoundBuffer(allowLiveCtx = false) {
     if (!AudioCtx) return Promise.resolve(null);
+    if (resolvedBuffer) return Promise.resolve(resolvedBuffer);
+    if (!OfflineAudioCtx && (!audioCtx || audioCtx.state === 'closed') && !allowLiveCtx) {
+      fetchSoundBytes();
+      return Promise.resolve(null);
+    }
     if (!decodedSoundPromise) {
       decodedSoundPromise = fetchSoundBytes()
         .then((buf) => {
           if (!buf) return null;
-          const ac = getAudioCtx();
-          if (!ac) return null;
-          return ac.decodeAudioData(buf.slice(0));
+          let decodeCtx = audioCtx && audioCtx.state !== 'closed' ? audioCtx : null;
+          if (!decodeCtx && OfflineAudioCtx) {
+            try {
+              decodeCtx = new OfflineAudioCtx(1, 1, 48000);
+            } catch (e) {}
+          }
+          if (!decodeCtx && allowLiveCtx) {
+            decodeCtx = getAudioCtx();
+          }
+          if (!decodeCtx) return null;
+          return decodeAudioDataCompat(decodeCtx, buf.slice(0));
         })
         .then((decoded) => {
           if (decoded) {
@@ -939,6 +987,44 @@
         });
     }
     return decodedSoundPromise;
+  }
+
+  function removeUnlockListeners() {
+    UNLOCK_EVENTS.forEach((evt) => {
+      window.removeEventListener(evt, unlockAudio, true);
+    });
+  }
+
+  function unlockAudio() {
+    if (isAudioUnlocked || !AudioCtx) return;
+    const ac = getAudioCtx();
+    if (!ac) return;
+    try {
+      const silent = ac.createBuffer(1, 1, ac.sampleRate || 48000);
+      const src = ac.createBufferSource();
+      src.buffer = silent;
+      src.connect(ac.destination);
+      src.start(0);
+    } catch (e) {}
+    if (ac.state === 'running') {
+      isAudioUnlocked = true;
+      removeUnlockListeners();
+      return;
+    }
+    ac.resume()
+      .then(() => {
+        if (ac.state === 'running') {
+          isAudioUnlocked = true;
+          removeUnlockListeners();
+        }
+      })
+      .catch(() => {});
+  }
+
+  if (AudioCtx) {
+    UNLOCK_EVENTS.forEach((evt) => {
+      window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+    });
   }
 
   function playDecodedBuffer(ac, buffer, variant, profile) {
@@ -972,18 +1058,24 @@
     const profile = SOUND_PROFILES[role] || SOUND_PROFILES.nav;
     const ac = getAudioCtx();
     if (!ac) return;
-    if (ac.state !== 'running') {
-      ac.resume().catch(() => {});
-    }
+    const seq = ++playSeq;
 
-    if (resolvedBuffer) {
+    if (ac.state === 'running' && resolvedBuffer) {
       playDecodedBuffer(ac, resolvedBuffer, variant, profile);
       return;
     }
 
     const tTrigger = performance.now();
-    loadSoundBuffer().then((buffer) => {
-      if (!buffer || performance.now() - tTrigger > 260) return;
+    const resumePromise = ac.state !== 'running'
+      ? ac.resume().catch(() => {})
+      : Promise.resolve();
+    const bufferPromise = resolvedBuffer
+      ? Promise.resolve(resolvedBuffer)
+      : loadSoundBuffer(true);
+
+    Promise.all([resumePromise, bufferPromise]).then(([, buffer]) => {
+      if (!buffer || ac.state !== 'running') return;
+      if (seq !== playSeq || performance.now() - tTrigger > 180) return;
       playDecodedBuffer(ac, buffer, variant, profile);
     });
   }
@@ -992,7 +1084,7 @@
     if (!el || !AudioCtx) return;
     const { allowSpace = true, role = 'nav' } = opts;
 
-    const prefetch = () => { fetchSoundBytes(); };
+    const prefetch = () => { loadSoundBuffer(false); };
     el.addEventListener('pointerenter', prefetch, { once: true });
     el.addEventListener('focus', prefetch, { once: true });
 
@@ -1038,10 +1130,12 @@
   wireSound(btnMail, { role: 'copy', allowSpace: false });
   wireSound(btnLi, { role: 'nav', allowSpace: false });
 
-  // Gently warm up audio bytes after intro unless the user enabled Save-Data
+  // Pre-fetch and pre-decode audio sprite right after first paint unless Save-Data is enabled
   const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   if (!conn || !conn.saveData) {
-    setTimeout(fetchSoundBytes, 1200);
+    requestAnimationFrame(() => {
+      setTimeout(() => loadSoundBuffer(false), 0);
+    });
   }
 
   // Launch randomized intro once fonts/DOM are ready
