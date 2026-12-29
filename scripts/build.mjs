@@ -12,8 +12,7 @@ const STATIC_FILES = [
   'apple-touch-icon.png',
   'og-image.png',
   'robots.txt',
-  'sitemap.xml',
-  'sounds'
+  'sitemap.xml'
 ];
 
 async function build() {
@@ -97,9 +96,9 @@ async function build() {
 
   await writeFile(`${DIST}/index.html`, finalHtml);
 
-  // 7. Copy static site files & audio sprites
+  // 7. Copy static site files
   await Promise.all(
-    STATIC_FILES.map((file) => cp(file, `${DIST}/${file}`, { recursive: true }))
+    STATIC_FILES.map((file) => cp(file, `${DIST}/${file}`))
   );
 
   const outBytes = finalHtml.length;
