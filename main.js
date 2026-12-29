@@ -886,18 +886,62 @@
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const OfflineAudioCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'];
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // Let OS audio hardware / iOS AVAudioSession DAC finish unmuting before our 10ms click transient
+  const COLD_START_PAD = isIOS ? 0.09 : 0.025;
   let audioCtx = null;
   let rawSoundPromise = null;
   let decodedSoundPromise = null;
   let resolvedBuffer = null;
   let isAudioUnlocked = false;
+  let hasUnlockListeners = false;
+  let wasAudioCold = true;
+  let coldReadyAt = 0;
   let playSeq = 0;
   const lastSoundIdx = Object.create(null);
+
+  function addUnlockListeners() {
+    if (hasUnlockListeners || !AudioCtx) return;
+    hasUnlockListeners = true;
+    UNLOCK_EVENTS.forEach((evt) => {
+      window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+    });
+  }
+
+  function removeUnlockListeners() {
+    if (!hasUnlockListeners) return;
+    hasUnlockListeners = false;
+    UNLOCK_EVENTS.forEach((evt) => {
+      window.removeEventListener(evt, unlockAudio, true);
+    });
+  }
+
+  function primeWarmupBuffer(ac) {
+    try {
+      const sr = ac.sampleRate || 48000;
+      const silent = ac.createBuffer(1, Math.ceil(sr * (COLD_START_PAD + 0.03)), sr);
+      const src = ac.createBufferSource();
+      src.buffer = silent;
+      src.connect(ac.destination);
+      src.start(0);
+    } catch (e) {}
+  }
+
+  function markWarmupWindow(ac) {
+    const target = ac.currentTime + COLD_START_PAD;
+    if (target > coldReadyAt) {
+      coldReadyAt = target;
+    }
+    primeWarmupBuffer(ac);
+  }
 
   function getAudioCtx() {
     if (audioCtx && audioCtx.state === 'closed') {
       audioCtx = null;
       isAudioUnlocked = false;
+      wasAudioCold = true;
+      coldReadyAt = 0;
     }
     if (!audioCtx && AudioCtx) {
       try {
@@ -906,6 +950,34 @@
         try {
           audioCtx = new AudioCtx();
         } catch (e2) {}
+      }
+      if (audioCtx) {
+        const ac = audioCtx;
+        wasAudioCold = true;
+        coldReadyAt = 0;
+        if (typeof ac.addEventListener === 'function') {
+          ac.addEventListener('statechange', () => {
+            if (audioCtx !== ac) return;
+            if (ac.state === 'running') {
+              if (wasAudioCold) {
+                wasAudioCold = false;
+                markWarmupWindow(ac);
+              }
+              isAudioUnlocked = true;
+              removeUnlockListeners();
+            } else {
+              wasAudioCold = true;
+              isAudioUnlocked = false;
+              addUnlockListeners();
+            }
+          });
+        }
+        if (ac.state === 'running') {
+          wasAudioCold = false;
+          markWarmupWindow(ac);
+          isAudioUnlocked = true;
+          removeUnlockListeners();
+        }
       }
     }
     return audioCtx;
@@ -989,31 +1061,30 @@
     return decodedSoundPromise;
   }
 
-  function removeUnlockListeners() {
-    UNLOCK_EVENTS.forEach((evt) => {
-      window.removeEventListener(evt, unlockAudio, true);
-    });
-  }
-
-  function unlockAudio() {
+  function unlockAudio(e) {
     if (isAudioUnlocked || !AudioCtx) return;
+    // On touch/iOS, pointerdown is not a WebKit audio-unlocking gesture; wait for touchend/pointerup/click
+    if (e && e.type === 'pointerdown' && e.pointerType === 'touch') return;
     const ac = getAudioCtx();
     if (!ac) return;
-    try {
-      const silent = ac.createBuffer(1, 1, ac.sampleRate || 48000);
-      const src = ac.createBufferSource();
-      src.buffer = silent;
-      src.connect(ac.destination);
-      src.start(0);
-    } catch (e) {}
     if (ac.state === 'running') {
+      if (wasAudioCold) {
+        wasAudioCold = false;
+        markWarmupWindow(ac);
+      }
       isAudioUnlocked = true;
       removeUnlockListeners();
       return;
     }
+    wasAudioCold = true;
+    primeWarmupBuffer(ac);
     ac.resume()
       .then(() => {
         if (ac.state === 'running') {
+          if (wasAudioCold) {
+            wasAudioCold = false;
+            markWarmupWindow(ac);
+          }
           isAudioUnlocked = true;
           removeUnlockListeners();
         }
@@ -1021,11 +1092,7 @@
       .catch(() => {});
   }
 
-  if (AudioCtx) {
-    UNLOCK_EVENTS.forEach((evt) => {
-      window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
-    });
-  }
+  addUnlockListeners();
 
   function playDecodedBuffer(ac, buffer, variant, profile) {
     let idx = randInt(1, SOUND.count);
@@ -1049,7 +1116,8 @@
       gain.gain.value = profile.volume;
       src.connect(gain);
       gain.connect(ac.destination);
-      src.start(0, offset, duration);
+      const when = coldReadyAt > ac.currentTime ? coldReadyAt : 0;
+      src.start(when, offset, duration);
     } catch (e) {}
   }
 
@@ -1061,11 +1129,19 @@
     const seq = ++playSeq;
 
     if (ac.state === 'running' && resolvedBuffer) {
+      if (wasAudioCold) {
+        wasAudioCold = false;
+        markWarmupWindow(ac);
+      }
       playDecodedBuffer(ac, resolvedBuffer, variant, profile);
       return;
     }
 
     const tTrigger = performance.now();
+    if (ac.state !== 'running') {
+      wasAudioCold = true;
+      primeWarmupBuffer(ac);
+    }
     const resumePromise = ac.state !== 'running'
       ? ac.resume().catch(() => {})
       : Promise.resolve();
@@ -1075,7 +1151,11 @@
 
     Promise.all([resumePromise, bufferPromise]).then(([, buffer]) => {
       if (!buffer || ac.state !== 'running') return;
-      if (seq !== playSeq || performance.now() - tTrigger > 180) return;
+      if (wasAudioCold) {
+        wasAudioCold = false;
+        markWarmupWindow(ac);
+      }
+      if (seq !== playSeq || performance.now() - tTrigger > 350) return;
       playDecodedBuffer(ac, buffer, variant, profile);
     });
   }
@@ -1091,12 +1171,19 @@
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       const pointerId = e.pointerId;
-      playSound('press', role);
+      const deferTouchUnlock = e.pointerType === 'touch'
+        && (!isAudioUnlocked || !audioCtx || audioCtx.state !== 'running');
+      if (!deferTouchUnlock) {
+        playSound('press', role);
+      } else {
+        loadSoundBuffer(false);
+      }
       const onUp = (upEvent) => {
         if (upEvent.pointerId !== pointerId) return;
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
-        playSound('release', role);
+        if (upEvent.type === 'pointercancel' && deferTouchUnlock) return;
+        playSound(deferTouchUnlock ? 'press' : 'release', role);
       };
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
